@@ -2,270 +2,39 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>IRON &amp; BRASS — Tactical Deckbuilder</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Iron and Brass</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div id="app">
-    <!-- TOP HUD -->
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-badge">I&amp;B</div>
-        <div>
-          <div class="brand-title">IRON &amp; BRASS</div>
-          <div class="brand-sub">Tactical Deckbuilder</div>
-        </div>
-      </div>
-
-      <nav class="tabs" id="mainTabs">
-        <button class="tab-btn active" data-tab="arena">ARENA</button>
-        <button class="tab-btn" data-tab="barracks">BARRACKS</button>
-        <button class="tab-btn" data-tab="packs">PACKS</button>
-        <button class="tab-btn" data-tab="armory">ARMORY</button>
-      </nav>
-
-      <div class="resources">
-        <div class="res-pill" title="Coins">
-          <span class="res-dot gold"></span>
-          <span id="coinCount">600</span>
-        </div>
-        <div class="res-pill" title="Scrap Metal (from vehicle kills)">
-          <span class="res-dot scrap"></span>
-          <span id="scrapCount">15</span>
-        </div>
-        <div class="res-pill" title="Victory Packs">
-          <span class="res-dot pack"></span>
-          <span id="freePackCount">1</span>
-        </div>
-        <button id="muteBtn" class="icon-btn" title="Toggle Sound">SFX: ON</button>
+  <div id="game-shell">
+    <header id="top-bar">
+      <div class="brand">IRON &amp; BRASS</div>
+      <div id="hud-stats">
+        <span id="coins-display">Coins: 0</span>
+        <span id="energy-display">Energy: 10 / 10</span>
+        <span id="wave-display">Wave: 1</span>
       </div>
     </header>
 
-    <!-- MAIN CONTENT -->
-    <main class="main">
-      <!-- ARENA VIEW -->
-      <section id="view-arena" class="view active">
-        <div class="arena-layout">
-          <div class="canvas-wrap">
-            <canvas id="battleCanvas" width="520" height="720"></canvas>
+    <div id="toast-banner" class="hidden" role="status" aria-live="polite"></div>
 
-            <div id="battleOverlay" class="battle-overlay">
-              <div class="overlay-card">
-                <h2>PENINSULA ASSAULT</h2>
-                <p>Two lanes surrounded by naval flanking channels. Left lane crosses the bridge; right lane is a land causeway. Capture a side tower to unlock forward deployment on that side.</p>
-                <div class="overlay-stats">
-                  <div><strong>Bases:</strong> Garrisoned rifle fire (no auto-air)</div>
-                  <div><strong>Sniper Towers:</strong> Long-range sniper fire</div>
-                  <div><strong>Water:</strong> Boats &amp; subs flank both sides</div>
-                  <div><strong>Air Units:</strong> Follow lanes, dive straight at targets</div>
-                </div>
-                <button id="startBattleBtn" class="btn-primary lg">DEPLOY TO BATTLE</button>
-              </div>
-            </div>
-
-            <div id="resultOverlay" class="battle-overlay hidden">
-              <div class="overlay-card">
-                <h2 id="resultTitle">VICTORY</h2>
-                <p id="resultSub">Enemy HQ neutralized.</p>
-                <div id="resultRewards" class="overlay-stats"></div>
-                <button id="playAgainBtn" class="btn-primary lg">RETURN TO BASE</button>
-              </div>
-            </div>
-          </div>
-
-          <aside class="battle-sidebar">
-            <div class="panel">
-              <div class="panel-header">
-                <span>ENERGY</span>
-                <span id="energyText">5 / 10</span>
-              </div>
-              <div class="energy-bar-bg">
-                <div id="energyBarFill" class="energy-bar-fill" style="width:50%"></div>
-              </div>
-              <div class="energy-meta">
-                <span>Regen: <strong id="regenRateText">1.0/s</strong></span>
-                <span id="battleTimerText">03:00</span>
-              </div>
-            </div>
-
-            <div class="panel">
-              <div class="panel-header">
-                <span>HAND</span>
-                <span class="muted" id="deployHint">Select a card, click map</span>
-              </div>
-              <div id="battleHand" class="hand-grid"></div>
-              <div class="next-row">
-                <span class="muted">NEXT:</span>
-                <div id="nextCardPreview" class="next-chip">—</div>
-              </div>
-            </div>
-
-            <div class="panel compact">
-              <div class="panel-header"><span>SQUAD STATUS</span></div>
-              <div class="status-legend">
-                <div><span class="dot blue"></span> Player Forces</div>
-                <div><span class="dot red"></span> Enemy Forces</div>
-                <div><span class="dot gold"></span> Forward Zone Unlocked</div>
-              </div>
-            </div>
-          </aside>
-        </div>
-      </section>
-
-      <!-- BARRACKS / DECK VIEW -->
-      <section id="view-barracks" class="view">
-        <div class="section-head">
-          <div>
-            <h2>BATTLE DECK (<span id="deckCount">0</span>/6)</h2>
-            <p class="muted">Click a unit card to customize its locked weapon class, armor, or vehicle parts. Troops cannot deploy without a weapon equipped.</p>
-          </div>
-          <div class="filter-row">
-            <select id="barracksFilter" class="select-input">
-              <option value="all">All Deployables</option>
-              <option value="Unit">Units &amp; Vehicles</option>
-              <option value="Building">Buildings</option>
-              <option value="Manual">Manual Strikes</option>
-              <option value="Heal">Heals &amp; Repairs</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="deck-strip" id="activeDeckStrip"></div>
-
-        <h3 class="sub-head">COLLECTION</h3>
-        <div class="card-grid" id="barracksGrid"></div>
-      </section>
-
-      <!-- PACKS VIEW -->
-      <section id="view-packs" class="view">
-        <div class="section-head">
-          <div>
-            <h2>SUPPLY PACKS</h2>
-            <p class="muted">Open packs by <strong>swiping across the foil seal</strong> to reveal weapons, armor, vehicle parts, units, buildings, and strikes.</p>
-          </div>
-        </div>
-
-        <div class="packs-grid">
-          <div class="pack-shop-card common">
-            <div class="pack-art" id="artPackStandard"></div>
-            <h3>Standard Pack</h3>
-            <p>5 Cards • High chance of weapons, armor &amp; heals</p>
-            <div class="pack-actions">
-              <button class="btn-primary" onclick="UI.openPackModal('standard')">OPEN (150 Coins)</button>
-            </div>
-          </div>
-
-          <div class="pack-shop-card rare">
-            <div class="pack-art" id="artPackTactical"></div>
-            <h3>Tactical Pack</h3>
-            <p>5 Cards • Guaranteed Rare+, vehicles &amp; buildings</p>
-            <div class="pack-actions">
-              <button class="btn-primary" onclick="UI.openPackModal('tactical')">OPEN (300 Coins)</button>
-            </div>
-          </div>
-
-          <div class="pack-shop-card legendary">
-            <div class="pack-art" id="artPackElite"></div>
-            <h3>Elite Command Pack</h3>
-            <p>5 Cards • Guaranteed Epic+, chance for Legendary</p>
-            <div class="pack-actions">
-              <button class="btn-primary" onclick="UI.openPackModal('elite')">OPEN (500 Coins)</button>
-            </div>
-          </div>
-
-          <div class="pack-shop-card victory">
-            <div class="pack-art" id="artPackVictory"></div>
-            <h3>Victory Pack</h3>
-            <p>4 Cards • Earned by winning battles</p>
-            <div class="pack-actions">
-              <button class="btn-accent" id="openVictoryBtn" onclick="UI.openPackModal('victory')">OPEN FREE (<span id="victoryBtnCount">1</span>)</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ARMORY / INVENTORY VIEW -->
-      <section id="view-armory" class="view">
-        <div class="section-head">
-          <div>
-            <h2>ARMORY &amp; SCRAP</h2>
-            <p class="muted">Browse every unlocked weapon, armor piece, vehicle part, heal, building, and item. Spend Scrap Metal to forge a random weapon/part crate.</p>
-          </div>
-          <div class="filter-row">
-            <button class="btn-accent" id="craftBtn" onclick="UI.craftWithScrap()">FORGE PART (10 Scrap)</button>
-            <select id="armoryFilter" class="select-input">
-              <option value="all">All Types</option>
-              <option value="Weapon">Weapons</option>
-              <option value="Armor">Armor</option>
-              <option value="Vehicle Part">Vehicle Parts</option>
-              <option value="Heal">Heals &amp; Repairs</option>
-              <option value="Building">Buildings</option>
-              <option value="Manual">Manual Strikes</option>
-              <option value="Item">Items</option>
-            </select>
-          </div>
-        </div>
-        <div class="card-grid" id="armoryGrid"></div>
-      </section>
+    <main id="arena-container">
+      <canvas id="game-canvas" width="960" height="540"></canvas>
     </main>
+
+    <section id="bottom-deck">
+      <div id="card-hand"></div>
+      <aside id="unit-inspector">
+        <h3>Roster &amp; Upgrades</h3>
+        <div id="roster-list"></div>
+      </aside>
+    </section>
   </div>
 
-  <!-- LOADOUT MODAL -->
-  <div id="loadoutModal" class="modal hidden">
-    <div class="modal-backdrop" onclick="UI.closeLoadout()"></div>
-    <div class="modal-box">
-      <div class="modal-head">
-        <div>
-          <h2 id="loadoutTitle">UNIT LOADOUT</h2>
-          <div id="loadoutMeta" class="muted"></div>
-        </div>
-        <button class="icon-btn" onclick="UI.closeLoadout()">✕</button>
-      </div>
-      <div class="loadout-body">
-        <div class="loadout-preview">
-          <div id="loadoutArt" class="loadout-art"></div>
-          <div id="loadoutStats" class="stats-table"></div>
-        </div>
-        <div class="loadout-slots" id="loadoutSlots"></div>
-      </div>
-      <div class="modal-foot">
-        <button id="toggleDeckBtn" class="btn-accent" onclick="UI.toggleDeckCurrent()">ADD TO DECK</button>
-        <button class="btn-primary" onclick="UI.closeLoadout()">DONE</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- SWIPE PACK MODAL -->
-  <div id="packModal" class="modal hidden">
-    <div class="modal-backdrop"></div>
-    <div class="pack-stage">
-      <div id="swipeWrapper" class="swipe-wrapper">
-        <div class="sealed-pack" id="sealedPack">
-          <div class="pack-top-seal" id="packTearTop"></div>
-          <div class="pack-body-art" id="sealedPackArt"></div>
-          <div class="swipe-track" id="swipeTrack">
-            <div class="swipe-fill" id="swipeFill"></div>
-            <div class="swipe-handle" id="swipeHandle">➜</div>
-            <div class="swipe-label">SWIPE TO TEAR OPEN</div>
-          </div>
-        </div>
-      </div>
-
-      <div id="revealedArea" class="revealed-area hidden">
-        <div class="reveal-grid" id="revealGrid"></div>
-        <div class="reveal-actions">
-          <button id="flipAllBtn" class="btn-accent" onclick="UI.flipAllRevealed()">FLIP ALL</button>
-          <button id="closePackBtn" class="btn-primary" onclick="UI.closePackModal()">COLLECT CARDS</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modular scripts loaded in order from the root directory -->
   <script src="data.js"></script>
-  <script src="sound.js"></script>
   <script src="sprites.js"></script>
+  <script src="sound.js"></script>
   <script src="engine.js"></script>
   <script src="ui.js"></script>
 </body>

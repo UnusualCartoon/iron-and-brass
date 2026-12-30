@@ -1,248 +1,53 @@
-// data.js — Complete Card Database for IRON & BRASS
-const GAME_DATA = {
-  weapons: [
-    // Handguns
-    { id: 'w_m1911', name: 'Colt M1911', type: 'Weapon', weaponType: 'Handgun', rarity: 'common', dmg: 16, rof: 0.9, range: 115 },
-    { id: 'w_g17', name: 'Glock 17', type: 'Weapon', weaponType: 'Handgun', rarity: 'common', dmg: 14, rof: 0.72, range: 110 },
-    { id: 'w_g19', name: 'Glock 19', type: 'Weapon', weaponType: 'Handgun', rarity: 'common', dmg: 13, rof: 0.68, range: 108 },
-    { id: 'w_p08', name: 'Luger P08', type: 'Weapon', weaponType: 'Handgun', rarity: 'rare', dmg: 19, rof: 0.85, range: 120 },
-    { id: 'w_m29', name: 'S&W Model 29', type: 'Weapon', weaponType: 'Handgun', rarity: 'rare', dmg: 30, rof: 1.25, range: 125 },
-    // Rifles
-    { id: 'w_ar15', name: 'AR-15', type: 'Weapon', weaponType: 'Rifle', rarity: 'common', dmg: 18, rof: 0.58, range: 150 },
-    { id: 'w_ak47', name: 'AK-47', type: 'Weapon', weaponType: 'Rifle', rarity: 'common', dmg: 22, rof: 0.72, range: 145 },
-    { id: 'w_scarl', name: 'SCAR-L Carbine', type: 'Weapon', weaponType: 'Rifle', rarity: 'rare', dmg: 21, rof: 0.54, range: 155 },
-    { id: 'w_scarh', name: 'SCAR-H Battle Rifle', type: 'Weapon', weaponType: 'Rifle', rarity: 'epic', dmg: 30, rof: 0.68, range: 165 },
-    { id: 'w_garand', name: 'M1 Garand', type: 'Weapon', weaponType: 'Rifle', rarity: 'rare', dmg: 34, rof: 0.92, range: 170 },
-    { id: 'w_m1a1', name: 'M1A1 Carbine', type: 'Weapon', weaponType: 'Rifle', rarity: 'common', dmg: 17, rof: 0.55, range: 145 },
-    // SMGs
-    { id: 'w_thompson', name: 'Thompson SMG', type: 'Weapon', weaponType: 'SMG', rarity: 'common', dmg: 11, rof: 0.3, range: 110 },
-    { id: 'w_mp5', name: 'HK MP5', type: 'Weapon', weaponType: 'SMG', rarity: 'rare', dmg: 12, rof: 0.28, range: 115 },
-    { id: 'w_p90', name: 'FN P90', type: 'Weapon', weaponType: 'SMG', rarity: 'epic', dmg: 13, rof: 0.22, range: 120 },
-    { id: 'w_mp40', name: 'MP 40', type: 'Weapon', weaponType: 'SMG', rarity: 'common', dmg: 12, rof: 0.34, range: 110 },
-    // Shotguns
-    { id: 'w_r870', name: 'Remington 870', type: 'Weapon', weaponType: 'Shotgun', rarity: 'common', dmg: 38, rof: 1.2, range: 85, splash: 22 },
-    { id: 'w_sawed', name: 'Sawed-Off Shotgun', type: 'Weapon', weaponType: 'Shotgun', rarity: 'rare', dmg: 48, rof: 1.15, range: 65, splash: 30 },
-    { id: 'w_m1897', name: 'Winchester 1897', type: 'Weapon', weaponType: 'Shotgun', rarity: 'rare', dmg: 40, rof: 1.0, range: 88, splash: 22 },
-    // LMGs
-    { id: 'w_m249', name: 'M249 SAW', type: 'Weapon', weaponType: 'LMG', rarity: 'rare', dmg: 15, rof: 0.24, range: 150 },
-    { id: 'w_lewis', name: 'Lewis Gun', type: 'Weapon', weaponType: 'LMG', rarity: 'common', dmg: 17, rof: 0.34, range: 145 },
-    // Machine Guns
-    { id: 'w_m2', name: 'M2 Browning', type: 'Weapon', weaponType: 'Machine Gun', rarity: 'epic', dmg: 26, rof: 0.28, range: 165 },
-    { id: 'w_mg42', name: 'MG-42', type: 'Weapon', weaponType: 'Machine Gun', rarity: 'epic', dmg: 18, rof: 0.16, range: 155 },
-    { id: 'w_minigun', name: 'M134 Minigun', type: 'Weapon', weaponType: 'Machine Gun', rarity: 'legendary', dmg: 20, rof: 0.1, range: 155 },
-    // Snipers
-    { id: 'w_m40', name: 'M40', type: 'Weapon', weaponType: 'Sniper Rifle', rarity: 'rare', dmg: 78, rof: 1.85, range: 245 },
-    { id: 'w_awm', name: 'AWM Sniper Rifle', type: 'Weapon', weaponType: 'Sniper Rifle', rarity: 'epic', dmg: 105, rof: 2.0, range: 270 },
-    { id: 'w_m82', name: 'Barrett M82', type: 'Weapon', weaponType: 'Sniper Rifle', rarity: 'legendary', dmg: 140, rof: 2.15, range: 285 },
-    // DMRs
-    { id: 'w_svd', name: 'SVD Dragunov', type: 'Weapon', weaponType: 'DMR', rarity: 'rare', dmg: 44, rof: 0.95, range: 205 },
-    { id: 'w_m110', name: 'M110 SASS', type: 'Weapon', weaponType: 'DMR', rarity: 'epic', dmg: 52, rof: 0.88, range: 215 },
-    // Explosives
-    { id: 'w_rpg7', name: 'RPG-7', type: 'Weapon', weaponType: 'Explosive', rarity: 'rare', dmg: 90, rof: 2.1, range: 170, splash: 42 },
-    { id: 'w_m79', name: 'M79 Grenade Launcher', type: 'Weapon', weaponType: 'Explosive', rarity: 'common', dmg: 58, rof: 1.75, range: 155, splash: 38 }
-  ],
+// Core roster, card definitions, and upgrade scaling (+12% per level above Lv.1)
+const UPGRADE_STAT_SCALING = 0.12;
 
-  armor: [
-    // Helmets
-    { id: 'a_h1', name: 'Field Cap', type: 'Armor', slot: 'helmet', rarity: 'common', hp: 20, def: 2, range: 10 },
-    { id: 'a_h2', name: 'Steel Pot Helmet', type: 'Armor', slot: 'helmet', rarity: 'common', hp: 50, def: 5, range: 0 },
-    { id: 'a_h3', name: 'Kevlar Tactical Helm', type: 'Armor', slot: 'helmet', rarity: 'rare', hp: 75, def: 8, range: 8 },
-    { id: 'a_h4', name: 'Ballistic Visor Helm', type: 'Armor', slot: 'helmet', rarity: 'epic', hp: 110, def: 12, range: 15 },
-    // Vests
-    { id: 'a_v1', name: 'Leather Harness', type: 'Armor', slot: 'vest', rarity: 'common', hp: 35, def: 3, speed: 6 },
-    { id: 'a_v2', name: 'Kevlar Vest', type: 'Armor', slot: 'vest', rarity: 'common', hp: 85, def: 7, speed: 0 },
-    { id: 'a_v3', name: 'Plated Flak Jacket', type: 'Armor', slot: 'vest', rarity: 'rare', hp: 140, def: 12, speed: -4 },
-    { id: 'a_v4', name: 'Ceramic Heavy Plate', type: 'Armor', slot: 'vest', rarity: 'epic', hp: 210, def: 18, speed: -8 },
-    // Boots
-    { id: 'a_b1', name: 'Canvas Boots', type: 'Armor', slot: 'boots', rarity: 'common', hp: 10, speed: 8 },
-    { id: 'a_b2', name: 'Combat Treads', type: 'Armor', slot: 'boots', rarity: 'rare', hp: 30, def: 3, speed: 12 },
-    { id: 'a_b3', name: 'Sprinter Greaves', type: 'Armor', slot: 'boots', rarity: 'epic', hp: 40, speed: 20 },
-    // Shields
-    { id: 'a_s1', name: 'Riot Shield', type: 'Armor', slot: 'shield', rarity: 'rare', hp: 120, def: 10, speed: -8 },
-    { id: 'a_s2', name: 'Ballistic Tower Shield', type: 'Armor', slot: 'shield', rarity: 'epic', hp: 220, def: 18, speed: -12 }
-  ],
-
-  vehicleParts: [
-    { id: 'vp_b1', name: '75mm Smooth Barrel', type: 'Vehicle Part', slot: 'barrel', rarity: 'common', dmg: 18, range: 15 },
-    { id: 'vp_b2', name: '120mm Rifled Barrel', type: 'Vehicle Part', slot: 'barrel', rarity: 'epic', dmg: 42, range: 35 },
-    { id: 'vp_b3', name: 'Twin Autocannon Pod', type: 'Vehicle Part', slot: 'barrel', rarity: 'rare', dmg: 28, rof: -0.15 },
-    { id: 'vp_sh1', name: 'HE Frag Shells', type: 'Vehicle Part', slot: 'shells', rarity: 'common', dmg: 14, splash: 22 },
-    { id: 'vp_sh2', name: 'AP Sabot Shells', type: 'Vehicle Part', slot: 'shells', rarity: 'rare', dmg: 34 },
-    { id: 'vp_s1', name: 'Thermal Rangefinder', type: 'Vehicle Part', slot: 'sight', rarity: 'rare', range: 40, dmg: 8 },
-    { id: 'vp_s2', name: 'Radar Fire Control', type: 'Vehicle Part', slot: 'sight', rarity: 'epic', range: 55, dmg: 16 },
-    { id: 'vp_m1', name: 'Reinforced Gun Mount', type: 'Vehicle Part', slot: 'mount', rarity: 'common', hp: 90, def: 6 },
-    { id: 'vp_t1', name: 'All-Terrain Treads', type: 'Vehicle Part', slot: 'treads', rarity: 'common', speed: 12, hp: 60 },
-    { id: 'vp_p1', name: 'Reactive Steel Plating', type: 'Vehicle Part', slot: 'plating', rarity: 'epic', hp: 260, def: 16 }
-  ],
-
-  heals: [
-    { id: 'h_band', name: 'Field Bandage', type: 'Heal', cost: 2, rarity: 'common', heal: 140, radius: 58, target: 'infantry' },
-    { id: 'h_medkit', name: 'Medkit', type: 'Heal', cost: 3, rarity: 'common', heal: 260, radius: 75, target: 'infantry' },
-    { id: 'h_stim', name: 'Combat Stim Pack', type: 'Heal', cost: 3, rarity: 'rare', heal: 180, radius: 70, target: 'infantry' },
-    { id: 'h_trauma', name: 'Trauma Kit', type: 'Heal', cost: 4, rarity: 'epic', heal: 420, radius: 85, target: 'all' },
-    { id: 'h_wrench', name: 'Repair Wrench', type: 'Heal', cost: 2, rarity: 'common', heal: 220, radius: 65, target: 'vehicle' },
-    { id: 'h_weld', name: 'Welding Repair Kit', type: 'Heal', cost: 4, rarity: 'rare', heal: 450, radius: 80, target: 'vehicle' }
-  ],
-
-  manuals: [
-    { id: 'm_missile', name: 'Precision Missile', type: 'Manual', cost: 3, rarity: 'rare', dmg: 210, radius: 48 },
-    { id: 'm_airstrike', name: 'Airstrike Run', type: 'Manual', cost: 5, rarity: 'epic', dmg: 290, radius: 88 },
-    { id: 'm_arty', name: 'Artillery Barrage', type: 'Manual', cost: 4, rarity: 'rare', dmg: 180, radius: 92 },
-    { id: 'm_smoke', name: 'Tactical Flare', type: 'Manual', cost: 2, rarity: 'common', dmg: 90, radius: 70 }
-  ],
-
-  buildings: [
-    { id: 'b_oil', name: 'Oil Rig', type: 'Building', cost: 3, rarity: 'rare', hp: 360, regenBoost: 0.35, range: 0, dmg: 0, rof: 9 },
-    { id: 'b_mgnest', name: 'MG Nest', type: 'Building', cost: 3, rarity: 'common', hp: 420, dmg: 18, rof: 0.32, range: 155 },
-    { id: 'b_turret', name: 'Auto Turret', type: 'Building', cost: 4, rarity: 'rare', hp: 500, dmg: 34, rof: 0.55, range: 175 },
-    { id: 'b_sniper', name: 'Sniper Tower', type: 'Building', cost: 4, rarity: 'epic', hp: 440, dmg: 92, rof: 1.8, range: 260, isSniper: true },
-    { id: 'b_trench', name: 'Sandbag Trench', type: 'Building', cost: 2, rarity: 'common', hp: 650, dmg: 0, rof: 9, range: 0 }
-  ],
-
-  items: [
-    { id: 'i_scrap', name: 'Scrap Metal', type: 'Item', rarity: 'common', desc: 'Dropped by destroyed vehicles. Spend 10 in Armory to forge a random part.' },
-    { id: 'i_blueprint', name: 'Tactical Blueprint', type: 'Item', rarity: 'rare', desc: 'Reserved for upcoming unit crafting & upgrades.' }
-  ],
-
-  units: [
-    // INFANTRY
-    {
-      id: 'u_rifleman', name: 'Rifleman', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
-      cost: 3, rarity: 'common', baseHp: 210, baseSpeed: 48, count: 1,
-      allowedWeaponTypes: ['Rifle'], defaultWeapon: 'w_ar15',
-      slots: ['weapon', 'helmet', 'vest', 'boots']
-    },
-    {
-      id: 'u_grenadier', name: 'Grenadier', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
-      cost: 4, rarity: 'common', baseHp: 240, baseSpeed: 42, count: 1,
-      allowedWeaponTypes: ['Explosive'], defaultWeapon: 'w_m79',
-      slots: ['weapon', 'helmet', 'vest']
-    },
-    {
-      id: 'u_shotgunner', name: 'Shotgunner', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
-      cost: 3, rarity: 'common', baseHp: 260, baseSpeed: 50, count: 1,
-      allowedWeaponTypes: ['Shotgun'], defaultWeapon: 'w_r870',
-      slots: ['weapon', 'vest', 'shield']
-    },
-    {
-      id: 'u_pistolier', name: 'Scout', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
-      cost: 2, rarity: 'common', baseHp: 145, baseSpeed: 64, count: 2,
-      allowedWeaponTypes: ['Handgun'], defaultWeapon: 'w_m1911',
-      slots: ['weapon', 'helmet', 'boots']
-    },
-    {
-      id: 'u_smg', name: 'SMG Trooper', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
-      cost: 3, rarity: 'rare', baseHp: 225, baseSpeed: 58, count: 1,
-      allowedWeaponTypes: ['SMG'], defaultWeapon: 'w_mp5',
-      slots: ['weapon', 'helmet', 'vest', 'boots']
-    },
-    {
-      id: 'u_sniper', name: 'Sniper', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
-      cost: 4, rarity: 'rare', baseHp: 155, baseSpeed: 40, count: 1,
-      allowedWeaponTypes: ['Sniper Rifle'], defaultWeapon: 'w_m40',
-      slots: ['weapon', 'helmet', 'boots']
-    },
-    {
-      id: 'u_dmr', name: 'DMR Marksman', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
-      cost: 4, rarity: 'rare', baseHp: 190, baseSpeed: 44, count: 1,
-      allowedWeaponTypes: ['DMR'], defaultWeapon: 'w_svd',
-      slots: ['weapon', 'helmet', 'vest']
-    },
-    {
-      id: 'u_lmg', name: 'LMG Gunner', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
-      cost: 4, rarity: 'rare', baseHp: 280, baseSpeed: 40, count: 1,
-      allowedWeaponTypes: ['LMG'], defaultWeapon: 'w_m249',
-      slots: ['weapon', 'helmet', 'vest']
-    },
-    {
-      id: 'u_mg', name: 'Machine Gunner', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
-      cost: 5, rarity: 'epic', baseHp: 340, baseSpeed: 36, count: 1,
-      allowedWeaponTypes: ['Machine Gun'], bannedWeapons: ['w_minigun'], defaultWeapon: 'w_mg42',
-      slots: ['weapon', 'helmet', 'vest', 'shield']
-    },
-    {
-      id: 'u_minigun', name: 'Minigunner', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
-      cost: 6, rarity: 'legendary', baseHp: 520, baseSpeed: 32, count: 1,
-      allowedWeaponTypes: ['Machine Gun'], onlyWeapons: ['w_minigun'], defaultWeapon: 'w_minigun',
-      slots: ['weapon', 'helmet', 'vest']
-    },
-    // VEHICLES (GROUND)
-    {
-      id: 'u_ltank', name: 'Light Tank', type: 'Unit', unitClass: 'vehicle', moveType: 'ground',
-      cost: 4, rarity: 'common', baseHp: 560, baseSpeed: 46, baseDmg: 42, baseRof: 1.25, baseRange: 150,
-      slots: ['barrel', 'shells', 'treads', 'plating']
-    },
-    {
-      id: 'u_htank', name: 'Heavy Tank', type: 'Unit', unitClass: 'vehicle', moveType: 'ground',
-      cost: 6, rarity: 'epic', baseHp: 980, baseSpeed: 30, baseDmg: 82, baseRof: 1.75, baseRange: 165, splash: 26,
-      slots: ['barrel', 'shells', 'sight', 'treads', 'plating']
-    },
-    // VEHICLES (WATER FLANK)
-    {
-      id: 'u_sub', name: 'Attack Submarine', type: 'Unit', unitClass: 'vehicle', moveType: 'water',
-      cost: 4, rarity: 'rare', baseHp: 460, baseSpeed: 42, baseDmg: 58, baseRof: 1.5, baseRange: 165,
-      slots: ['shells', 'sight', 'plating']
-    },
-    {
-      id: 'u_warship', name: 'Warship', type: 'Unit', unitClass: 'vehicle', moveType: 'water',
-      cost: 5, rarity: 'epic', baseHp: 780, baseSpeed: 36, baseDmg: 64, baseRof: 1.35, baseRange: 215, splash: 24,
-      slots: ['barrel', 'shells', 'sight', 'plating']
-    },
-    {
-      id: 'u_carrier', name: 'Aircraft Carrier', type: 'Unit', unitClass: 'vehicle', moveType: 'water',
-      cost: 7, rarity: 'legendary', baseHp: 1150, baseSpeed: 22, baseDmg: 30, baseRof: 1.8, baseRange: 200, isCarrier: true,
-      slots: ['sight', 'mount', 'plating']
-    },
-    // VEHICLES (AIR)
-    {
-      id: 'u_heli', name: 'Attack Heli', type: 'Unit', unitClass: 'vehicle', moveType: 'air',
-      cost: 5, rarity: 'epic', baseHp: 440, baseSpeed: 58, baseDmg: 42, baseRof: 0.75, baseRange: 155,
-      slots: ['barrel', 'sight', 'mount']
-    },
-    {
-      id: 'u_jet', name: 'Fighter Jet', type: 'Unit', unitClass: 'vehicle', moveType: 'air',
-      cost: 5, rarity: 'epic', baseHp: 320, baseSpeed: 88, baseDmg: 52, baseRof: 0.7, baseRange: 175,
-      slots: ['barrel', 'sight']
-    },
-    {
-      id: 'u_bomber', name: 'Heavy Bomber', type: 'Unit', unitClass: 'vehicle', moveType: 'air',
-      cost: 6, rarity: 'legendary', baseHp: 560, baseSpeed: 54, baseDmg: 120, baseRof: 2.1, baseRange: 150, splash: 48,
-      slots: ['shells', 'sight', 'plating']
-    },
-    {
-      id: 'u_drone', name: 'Recon Drone', type: 'Unit', unitClass: 'vehicle', moveType: 'air',
-      cost: 2, rarity: 'rare', baseHp: 140, baseSpeed: 76, baseDmg: 18, baseRof: 0.48, baseRange: 135,
-      slots: ['sight', 'mount']
+const STARTER_CARDS = [
+  {
+    id: "grenadier",
+    name: "Grenadier",
+    cost: 3,
+    hp: 140,
+    atk: 28,
+    speed: 62,
+    slots: {
+      boots: "Iron Treads"
     }
-  ]
-};
+  },
+  {
+    id: "rifleman",
+    name: "Rifleman",
+    cost: 2,
+    hp: 95,
+    atk: 22,
+    speed: 74,
+    slots: {}
+  },
+  {
+    id: "sapper",
+    name: "Sapper",
+    cost: 2,
+    hp: 85,
+    atk: 18,
+    speed: 82,
+    slots: {}
+  }
+];
 
-GAME_DATA.allById = {};
-[
-  ...GAME_DATA.weapons, ...GAME_DATA.armor, ...GAME_DATA.vehicleParts,
-  ...GAME_DATA.heals, ...GAME_DATA.manuals, ...GAME_DATA.buildings,
-  ...GAME_DATA.items, ...GAME_DATA.units
-].forEach(c => { GAME_DATA.allById[c.id] = c; });
+function getScaledStats(baseCard, level) {
+  const lvl = Math.max(1, level || 1);
+  const multiplier = 1 + (lvl - 1) * UPGRADE_STAT_SCALING;
+  return {
+    level: lvl,
+    hp: Math.round(baseCard.hp * multiplier),
+    atk: Math.round(baseCard.atk * multiplier),
+    speed: baseCard.speed
+  };
+}
 
-GAME_DATA.packPools = {
-  standard: [
-    ...GAME_DATA.weapons.filter(c => c.rarity === 'common' || c.rarity === 'rare'),
-    ...GAME_DATA.armor.filter(c => c.rarity === 'common'),
-    ...GAME_DATA.heals.filter(c => c.rarity === 'common'),
-    ...GAME_DATA.vehicleParts.filter(c => c.rarity === 'common'),
-    ...GAME_DATA.units.filter(c => c.rarity === 'common'),
-    ...GAME_DATA.buildings.filter(c => c.rarity === 'common')
-  ],
-  tactical: [
-    ...GAME_DATA.weapons, ...GAME_DATA.armor, ...GAME_DATA.vehicleParts,
-    ...GAME_DATA.heals, ...GAME_DATA.manuals, ...GAME_DATA.buildings,
-    ...GAME_DATA.units
-  ],
-  elite: [
-    ...GAME_DATA.weapons.filter(c => c.rarity !== 'common'),
-    ...GAME_DATA.armor.filter(c => c.rarity !== 'common'),
-    ...GAME_DATA.vehicleParts.filter(c => c.rarity !== 'common'),
-    ...GAME_DATA.manuals, ...GAME_DATA.buildings,
-    ...GAME_DATA.units.filter(c => c.rarity !== 'common')
-  ]
-};
+function getUpgradeCost(level) {
+  const lvl = Math.max(1, level || 1);
+  return {
+    copiesNeeded: 1,
+    coinsNeeded: lvl * 25
+  };
+}
