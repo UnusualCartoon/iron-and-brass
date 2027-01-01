@@ -857,17 +857,6 @@ const UI = (() => {
   }
 
 
-  document.addEventListener('click', (e) => {
-    const verTarget = e.target && e.target.closest ? e.target.closest('#versionTrigger') : null;
-    if (verTarget) {
-      versionClicks++;
-      if (versionClicks >= 5) {
-        versionClicks = 0;
-        openDebug();
-      }
-    }
-  });
-
   function init() {
     try {
     document.getElementById('artPackStandard').innerHTML = Sprites.packSVG('standard');
