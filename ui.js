@@ -154,6 +154,8 @@ const UI = (() => {
   }
 
   function canUpgrade(cardId) {
+    const card = GAME_DATA.allById[cardId];
+    if (!card || card.type === 'Item' || card.type === 'Weapon' || card.type === 'Armor' || card.type === 'Vehicle Part') return false;
     const req = getUpgradeReq(cardId);
     return (state.owned[cardId] || 0) >= req.copies && state.coins >= req.coins;
   }
@@ -329,26 +331,73 @@ const UI = (() => {
   function renderChecklist() {
     const box = document.getElementById('collectorChecklist');
     if (!box) return;
+    if (!state.claimedChecklist) state.claimedChecklist = {};
     const items = [...GAME_DATA.weapons, ...GAME_DATA.armor, ...GAME_DATA.vehicleParts];
     const ownedCount = items.filter(it => (state.owned[it.id] || 0) > 0).length;
+    const allDone = ownedCount === items.length;
     box.innerHTML = '';
 
     const summary = document.createElement('div');
-    summary.className = 'check-item ' + (ownedCount === items.length ? 'done' : '');
+    summary.className = 'check-item ' + (allDone ? 'done' : '');
     summary.style.gridColumn = '1 / -1';
-    summary.innerHTML = `<strong>Collection Progress: ${ownedCount} / ${items.length}</strong><span>Full Set Bonus: +500 Coins &amp; +25 Scrap</span>`;
+    if (allDone && !state.claimedFullChecklist) {
+      summary.innerHTML = `<strong>Collection Progress: ${ownedCount} / ${items.length}</strong><button class="btn-primary" onclick="UI.claimFullChecklistBonus()">CLAIM +500¢ / +25 SCRAP</button>`;
+    } else {
+      summary.innerHTML = `<strong>Collection Progress: ${ownedCount} / ${items.length}</strong><span>${state.claimedFullChecklist ? 'Full Set Claimed ✓' : 'Full Set Bonus: +500¢ & +25 Scrap'}</span>`;
+    }
     box.appendChild(summary);
 
     items.forEach(it => {
       const got = (state.owned[it.id] || 0) > 0;
+      const claimed = !!state.claimedChecklist[it.id];
       const el = document.createElement('div');
-      el.className = 'check-item ' + (got ? 'done' : '');
-      el.innerHTML = `<span>${got ? '✓' : '○'} ${it.name}</span><span>${got ? 'Claimed' : '+25¢ / +2 Scrap'}</span>`;
+      el.className = 'check-item ' + (claimed ? 'done' : '');
+      if (got && !claimed) {
+        el.innerHTML = `<span>✓ ${it.name}</span><button class="btn-accent" style="padding:3px 7px;font-size:10px;" onclick="UI.claimChecklistItem('${it.id}')">CLAIM</button>`;
+      } else {
+        el.innerHTML = `<span>${got ? '✓' : '○'} ${it.name}</span><span>${claimed ? 'Claimed' : '+25¢ / +2'}</span>`;
+      }
       box.appendChild(el);
     });
   }
 
-  function checkCollectorRewards() {
+  function claimChecklistItem(id) {
+    if (!state.claimedChecklist) state.claimedChecklist = {};
+    if ((state.owned[id] || 0) <= 0 || state.claimedChecklist[id]) return;
+    state.claimedChecklist[id] = true;
+    state.coins += 25;
+    state.scrap += 2;
+    state.owned.i_scrap = state.scrap;
+    save();
+    Sound.flip('rare');
+    renderChecklist();
+    showToast('Claimed +25 Coins & +2 Scrap!');
+  }
+
+  function claimFullChecklistBonus() {
+    const items = [...GAME_DATA.weapons, ...GAME_DATA.armor, ...GAME_DATA.vehicleParts];
+    if (!items.every(it => (state.owned[it.id] || 0) > 0) || state.claimedFullChecklist) return;
+    state.claimedFullChecklist = true;
+    state.coins += 500;
+    state.scrap += 25;
+    state.owned.i_scrap = state.scrap;
+    save();
+    Sound.victory();
+    renderChecklist();
+    showToast('FULL SET BONUS: +500 Coins & +25 Scrap!');
+  }
+
+  function openChecklistModal() {
+    renderChecklist();
+    document.getElementById('checklistModal').classList.remove('hidden');
+  }
+
+  function closeChecklistModal() {
+    document.getElementById('checklistModal').classList.add('hidden');
+  }
+
+  function checkCollectorRewards() { return; /* Manual claim only */ }
+  function _unusedCheck() {
     if (!state.claimedChecklist) state.claimedChecklist = {};
     const items = [...GAME_DATA.weapons, ...GAME_DATA.armor, ...GAME_DATA.vehicleParts];
     let newlyClaimed = 0;
@@ -583,12 +632,18 @@ const UI = (() => {
         const uPick = GAME_DATA.pickWeightedCard(GAME_DATA.units);
         currentPackCards.push(uPick);
         state.owned[uPick.id] = (state.owned[uPick.id] || 0) + 1;
+        if (uPick.unitClass === 'infantry' && uPick.defaultWeapon && !state.owned[uPick.defaultWeapon]) {
+          state.owned[uPick.defaultWeapon] = 1;
+        }
       }
       const fillerPool = GAME_DATA.packPools.tactical;
       while (currentPackCards.length < 4) {
         const pick = GAME_DATA.pickWeightedCard(fillerPool);
         currentPackCards.push(pick);
         state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
+        if (pick.unitClass === 'infantry' && pick.defaultWeapon && !state.owned[pick.defaultWeapon]) {
+          state.owned[pick.defaultWeapon] = 1;
+        }
       }
     } else {
       const pool = GAME_DATA.packPools[tier];
@@ -596,6 +651,9 @@ const UI = (() => {
         const pick = GAME_DATA.pickWeightedCard(pool);
         currentPackCards.push(pick);
         state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
+        if (pick.unitClass === 'infantry' && pick.defaultWeapon && !state.owned[pick.defaultWeapon]) {
+          state.owned[pick.defaultWeapon] = 1;
+        }
       }
     }
 
@@ -615,8 +673,15 @@ const UI = (() => {
     const box = document.getElementById('packOddsBox');
     if (!box) return;
     box.innerHTML = `
-      <strong>Rarity &amp; Balance Weighting:</strong> Common ~75w, Rare ~38w, Epic ~18w, Legendary ~6w (high-DMG 80+ &amp; Minigun further weighted down to prevent spam).<br>
-      <strong>Victory Pack Odds:</strong> Guaranteed <strong>1 Troop</strong> + <strong>25% chance</strong> for a <strong>2nd Troop</strong> (4 cards total).
+      <div style="font-weight:800;color:var(--brass-bright);margin-bottom:6px;">PACK ODDS BREAKDOWN</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;margin-bottom:8px;">
+        <div><strong>Common:</strong> ~55%</div>
+        <div><strong>Rare:</strong> ~28%</div>
+        <div><strong>Epic:</strong> ~13%</div>
+        <div><strong>Legendary:</strong> ~4%</div>
+      </div>
+      <div><strong>Victory Pack:</strong> 4 cards total — <strong>1 guaranteed Troop</strong>, plus a <strong>25% chance for a 2nd Troop</strong>.</div>
+      <div class="muted" style="font-size:11px;margin-top:4px;">High-damage (95+) cards &amp; Minigunner are slightly lower weight than standard cards of the same rarity.</div>
     `;
     box.classList.toggle('hidden');
   }
@@ -684,6 +749,9 @@ const UI = (() => {
     const pool = [...GAME_DATA.weapons, ...GAME_DATA.vehicleParts, ...GAME_DATA.armor];
     const pick = GAME_DATA.pickWeightedCard(pool);
     state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
+        if (pick.unitClass === 'infantry' && pick.defaultWeapon && !state.owned[pick.defaultWeapon]) {
+          state.owned[pick.defaultWeapon] = 1;
+        }
     checkCollectorRewards();
     save(); renderArmory(); Sound.flip(pick.rarity);
     showToast(`Forged: ${pick.name} (${pick.rarity.toUpperCase()})!`);
@@ -819,7 +887,7 @@ const UI = (() => {
           versionClicks = 0;
           openDebug();
         } else {
-          showToast(`Version v0.9.0 (${5 - versionClicks} more clicks for Debug Menu)`);
+          showToast(`Version v0.10.0 (${5 - versionClicks} more clicks for Debug Menu)`);
         }
       };
     }
@@ -855,7 +923,7 @@ const UI = (() => {
   return {
     openCardModal, closeLoadout, toggleDeckCurrent, upgradeCurrentCard,
     openPackModal, flipAllRevealed, closePackModal, craftWithScrap, toggleOddsBox,
-    switchTab, exportSave, importSave, resetSave, closeDebug,
+    switchTab, exportSave, importSave, resetSave, closeDebug, openChecklistModal, closeChecklistModal, claimChecklistItem, claimFullChecklistBonus,
     computeUnitStats, getEquippedWeapon, getCardLevel,
     addCoins: (n) => { state.coins += n; save(); },
     addScrap: (n) => { state.scrap += n; state.owned.i_scrap = state.scrap; save(); },

@@ -148,7 +148,7 @@ const GAME_DATA = {
       slots: ['weapon', 'helmet', 'vest']
     },
     {
-      id: 'u_lmg', name: 'LMG Gunner', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
+      id: 'u_lmg', name: 'LMG', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
       cost: 4, rarity: 'rare', baseHp: 280, baseSpeed: 40, count: 1,
       allowedWeaponTypes: ['LMG'], defaultWeapon: 'w_m249',
       slots: ['weapon', 'helmet', 'vest']

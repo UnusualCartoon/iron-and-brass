@@ -262,7 +262,7 @@ const Engine = (() => {
         cd: 0, angle: team === 'player' ? -Math.PI / 2 : Math.PI / 2,
         recoil: 0,
         lane: x < W / 2 ? 'left' : 'right',
-        r: card.unitClass === 'vehicle' ? 16 : 12
+        r: card.id === 'u_htank' ? 21 : (card.unitClass === 'vehicle' ? 16 : 12)
       });
     }
   }
@@ -880,16 +880,34 @@ const Engine = (() => {
         ctx.fillStyle = teamFill; ctx.fillRect(-6, -4, 12, 8);
       }
     } else if (u.unitClass === 'vehicle') {
-      ctx.fillStyle = '#232824';
-      ctx.fillRect(-16, -13, 32, 6);
-      ctx.fillRect(-16, 7, 32, 6);
-      ctx.fillStyle = u.team === 'player' ? '#4f693d' : '#6b3330';
-      ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.roundRect(-14, -9, 28, 18, 3); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#262e29';
-      ctx.fillRect(4 - rec, -2.5, 19, 5);
-      ctx.fillStyle = teamFill;
-      ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (u.cardId === 'u_htank') {
+        // Heavy Tank: larger, wider dual treads, side armor skirts, boxy heavy turret & thicker cannon
+        ctx.fillStyle = '#1b201d';
+        ctx.fillRect(-21, -17, 42, 7.5);
+        ctx.fillRect(-21, 9.5, 42, 7.5);
+        ctx.fillStyle = u.team === 'player' ? '#3a4f2d' : '#592624';
+        ctx.strokeStyle = '#111'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.roundRect(-19, -12, 38, 24, 3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = u.team === 'player' ? '#5c7848' : '#7d3a37';
+        ctx.fillRect(-12, -13, 8, 2); ctx.fillRect(2, -13, 8, 2);
+        ctx.fillRect(-12, 11, 8, 2); ctx.fillRect(2, 11, 8, 2);
+        ctx.fillStyle = '#202622';
+        ctx.fillRect(5 - rec, -3.5, 24, 7);
+        ctx.fillStyle = teamFill;
+        ctx.beginPath(); ctx.roundRect(-9, -8.5, 18, 17, 4); ctx.fill(); ctx.stroke();
+      } else {
+        // Light Tank: compact scout hull
+        ctx.fillStyle = '#232824';
+        ctx.fillRect(-16, -13, 32, 6);
+        ctx.fillRect(-16, 7, 32, 6);
+        ctx.fillStyle = u.team === 'player' ? '#4f693d' : '#6b3330';
+        ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(-14, -9, 28, 18, 3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#262e29';
+        ctx.fillRect(4 - rec, -2.5, 19, 5);
+        ctx.fillStyle = teamFill;
+        ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
     } else {
       // Top-down .io Infantry with gun silhouette matching equipped weaponType
       drawGunSilhouette(u.weaponType, rec);
