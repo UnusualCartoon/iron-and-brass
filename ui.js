@@ -856,7 +856,20 @@ const UI = (() => {
     });
   }
 
+
+  document.addEventListener('click', (e) => {
+    const verTarget = e.target && e.target.closest ? e.target.closest('#versionTrigger') : null;
+    if (verTarget) {
+      versionClicks++;
+      if (versionClicks >= 5) {
+        versionClicks = 0;
+        openDebug();
+      }
+    }
+  });
+
   function init() {
+    try {
     document.getElementById('artPackStandard').innerHTML = Sprites.packSVG('standard');
     document.getElementById('artPackTactical').innerHTML = Sprites.packSVG('tactical');
     document.getElementById('artPackElite').innerHTML = Sprites.packSVG('elite');
@@ -944,6 +957,9 @@ const UI = (() => {
     renderBarracks();
     renderArmory();
     Engine.init();
+    } catch (e) {
+      console.error('UI init error:', e);
+    }
   }
 
   window.addEventListener('DOMContentLoaded', init);
