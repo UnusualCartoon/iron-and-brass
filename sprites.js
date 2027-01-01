@@ -101,6 +101,24 @@ const Sprites = (() => {
       `);
     }
     if (card.moveType === 'air') {
+      if (card.isCarrier) {
+        return wrap(`
+          <path d="M10 44 L110 44 L100 56 L20 56 Z" fill="#455763" stroke="#10181f" stroke-width="2"/>
+          <rect x="16" y="37" width="88" height="7" rx="2" fill="#2b3338" stroke="${c}" stroke-width="1.6"/>
+          <rect x="64" y="25" width="16" height="12" fill="#687e8c" stroke="#10181f" stroke-width="1.5"/>
+          <path d="M8 58 Q35 53 60 58 T112 58" fill="none" stroke="#53b8f5" stroke-width="2.5"/>
+        `);
+      }
+      if (card.id === 'u_warship') {
+        return wrap(`
+          <path d="M14 45 L106 45 L94 56 L24 56 Z" fill="#4c6170" stroke="#10181f" stroke-width="2"/>
+          <rect x="34" y="29" width="46" height="16" fill="#688194" stroke="#10181f" stroke-width="2"/>
+          <rect x="50" y="18" width="16" height="11" fill="#829eb3" stroke="#10181f" stroke-width="1.8"/>
+          <line x1="80" y1="35" x2="104" y2="31" stroke="${c}" stroke-width="3.5"/>
+          <line x1="34" y1="35" x2="14" y2="33" stroke="${c}" stroke-width="3"/>
+          <path d="M10 58 Q35 53 60 58 T110 58" fill="none" stroke="#53b8f5" stroke-width="2.5"/>
+        `);
+      }
       if (card.id === 'u_heli') {
         return wrap(`
           <line x1="18" y1="18" x2="102" y2="18" stroke="#cfd6d2" stroke-width="3"/>
@@ -164,6 +182,20 @@ const Sprites = (() => {
         <line x1="60" y1="10" x2="60" y2="62" stroke="${c}" stroke-width="2.5"/>
         <line x1="34" y1="36" x2="86" y2="36" stroke="${c}" stroke-width="2.5"/>
         <circle cx="60" cy="36" r="6" fill="#f5b942"/>
+      `);
+    }
+    if (card.type === 'Trap') {
+      if (card.blockVehicle) {
+        return wrap(`
+          <line x1="28" y1="20" x2="92" y2="54" stroke="#9aa6a0" stroke-width="6" stroke-linecap="round"/>
+          <line x1="92" y1="20" x2="28" y2="54" stroke="#9aa6a0" stroke-width="6" stroke-linecap="round"/>
+          <line x1="60" y1="12" x2="60" y2="62" stroke="${c}" stroke-width="5" stroke-linecap="round"/>
+        `);
+      }
+      return wrap(`
+        <ellipse cx="60" cy="40" rx="28" ry="12" fill="#4b5a3c" stroke="#18201b" stroke-width="2.5"/>
+        <ellipse cx="60" cy="36" rx="22" ry="8" fill="#647850" stroke="${c}" stroke-width="2"/>
+        <circle cx="60" cy="36" r="5" fill="#d94c4c"/>
       `);
     }
     if (card.type === 'Building') {

@@ -1,9 +1,13 @@
-// ui.js — State, Save/Load, Custom Pill Filters & Visual Gear Workbench (Zero Native <select> Pop-ups)
+// ui.js — v8 UI: Dynamic Gear Stats, Upgrade Preview & Badges, Traps, Checklist, Pack Odds, Settings & Debug Menu
 const UI = (() => {
   const DEFAULT_STATE = {
     coins: 600,
     scrap: 15,
     victoryPacks: 1,
+    musicVol: 50,
+    vibration: true,
+    movePreset: 'wasd',
+    seenCards: {},
     owned: {
       u_rifleman: 1, u_pistolier: 1, h_medkit: 2, m_missile: 1,
       w_ar15: 1, w_m1911: 1, a_h2: 1, a_v2: 1, a_b1: 1, i_scrap: 15
@@ -16,12 +20,14 @@ const UI = (() => {
     }
   };
 
-  let state = JSON.parse(localStorage.getItem('ib_save_v6') || 'null') || DEFAULT_STATE;
+  let state = JSON.parse(localStorage.getItem('ib_save_v8') || 'null') || JSON.parse(JSON.stringify(DEFAULT_STATE));
   if (!state.levels) state.levels = {};
+  if (!state.seenCards) state.seenCards = {};
   let currentCardId = null;
   let currentPackCards = [];
   let barracksFilter = 'all';
   let armoryFilter = 'all';
+  let versionClicks = 0;
   let toastTimer = null;
 
   function showToast(msg) {
@@ -34,7 +40,7 @@ const UI = (() => {
   }
 
   function save() {
-    localStorage.setItem('ib_save_v6', JSON.stringify(state));
+    localStorage.setItem('ib_save_v8', JSON.stringify(state));
     updateTopBar();
   }
 
@@ -52,6 +58,11 @@ const UI = (() => {
     return { copies: lvl + 1, coins: lvl * 100 };
   }
 
+  function canUpgrade(cardId) {
+    const req = getUpgradeReq(cardId);
+    return (state.owned[cardId] || 0) >= req.copies && state.coins >= req.coins;
+  }
+
   function getEquippedWeapon(unitId) {
     const lo = state.loadouts[unitId] || {};
     return lo.weapon ? GAME_DATA.allById[lo.weapon] : null;
@@ -62,26 +73,65 @@ const UI = (() => {
     const lo = state.loadouts[unitId] || {};
     const lvl = getCardLevel(unitId);
     const mult = 1 + (lvl - 1) * 0.12;
-    let hp = u.baseHp, dmg = u.baseDmg || 0, rof = u.baseRof || 0.8, range = u.baseRange || 140, speed = u.baseSpeed || 44, splash = u.splash || 0;
+    let hp = u.baseHp;
+    let def = u.unitClass === 'vehicle' ? (u.id === 'u_htank' ? 22 : u.id === 'u_ltank' ? 14 : 12) : 0;
+    let dmg = u.baseDmg || 0;
+    let rof = u.baseRof || 0.8;
+    let range = u.baseRange || 140;
+    let speed = u.baseSpeed || 44;
+    let splash = u.splash || 0;
+    let isExplosive = !!u.isExplosive;
     let weaponType = u.unitClass === 'vehicle' ? 'Cannon' : 'Rifle';
+
     Object.values(lo).forEach(partId => {
       const p = GAME_DATA.allById[partId];
       if (!p) return;
       if (p.type === 'Weapon') {
-        dmg = p.dmg; rof = p.rof; range = p.range; splash = p.splash || 0; weaponType = p.weaponType;
+        dmg = p.dmg;
+        rof = p.rof;
+        range = p.range;
+        splash = p.splash || 0;
+        isExplosive = !!p.isExplosive || (p.splash || 0) > 0;
+        weaponType = p.weaponType;
       } else {
-        hp += p.hp || 0; dmg += p.dmg || 0; range += p.range || 0; speed += p.speed || 0;
+        hp += p.hp || 0;
+        def += p.def || 0;
+        dmg += p.dmg || 0;
+        range += p.range || 0;
+        speed += p.speed || 0;
         if (p.rof) rof = Math.max(0.15, rof + p.rof);
-        if (p.splash) splash = Math.max(splash, p.splash);
+        if (p.splash) {
+          splash = Math.max(splash, p.splash);
+          isExplosive = true;
+        }
       }
     });
-    return { hp: Math.round(hp * mult), dmg: Math.round(dmg * mult), rof, range, speed: Math.max(18, speed), splash, weaponType, level: lvl };
+
+    return {
+      hp: Math.round(hp * mult),
+      def: Math.round(def * mult),
+      dmg: Math.round(dmg * mult),
+      rof,
+      range,
+      speed: Math.max(18, speed),
+      splash,
+      isExplosive,
+      weaponType,
+      level: lvl
+    };
+  }
+
+  function getAverageDeckLevel() {
+    if (!state.deck.length) return 1;
+    const sum = state.deck.reduce((acc, id) => acc + getCardLevel(id), 0);
+    return sum / state.deck.length;
   }
 
   function shortPartStat(p) {
     const parts = [];
     if (p.dmg) parts.push(`DMG +${p.dmg}`);
     if (p.hp) parts.push(`HP +${p.hp}`);
+    if (p.def) parts.push(`DEF +${p.def}`);
     if (p.range) parts.push(`RNG ${p.type === 'Weapon' ? p.range : '+' + p.range}`);
     if (p.speed) parts.push(`SPD ${p.speed > 0 ? '+' : ''}${p.speed}`);
     return parts.slice(0, 2).join(' • ') || p.rarity.toUpperCase();
@@ -94,17 +144,29 @@ const UI = (() => {
     const mult = 1 + (lvl - 1) * 0.12;
     div.className = `game-card ${card.rarity} ${inDeck && !opts.hideDeck ? 'in-deck' : ''}`;
     const qty = state.owned[card.id] || 0;
+    const isNew = !state.seenCards[card.id];
+    const upgradable = canUpgrade(card.id);
+
     const statsHtml = card.type === 'Weapon'
       ? `<span>DMG ${card.dmg}</span><span>RNG ${card.range}</span>`
       : card.type === 'Unit'
-      ? `<span>HP ${computeUnitStats(card.id).hp}</span><span>DMG ${computeUnitStats(card.id).dmg}</span>`
+      ? `<span>HP ${computeUnitStats(card.id).hp}</span><span>DEF ${computeUnitStats(card.id).def}</span>`
       : card.type === 'Building'
       ? `<span>HP ${Math.round(card.hp * mult)}</span>`
+      : card.type === 'Trap'
+      ? `<span>${card.blockVehicle ? 'AT BLOCK' : 'DMG ' + Math.round(card.dmg * mult)}</span>`
       : card.type === 'Manual'
       ? `<span>DMG ${Math.round(card.dmg * mult)}</span>`
       : card.type === 'Heal'
       ? `<span>+${Math.round(card.heal * mult)} HP</span>`
       : '';
+
+    const badgeHtml = upgradable
+      ? `<div class="notif-pill upg">UPGRADE</div>`
+      : isNew
+      ? `<div class="notif-pill newc">NEW</div>`
+      : '';
+
     div.innerHTML = `
       ${card.cost ? `<div class="card-cost">${card.cost}</div>` : ''}
       ${lvl > 1 ? `<div class="lvl-badge">Lv.${lvl}</div>` : ''}
@@ -114,9 +176,16 @@ const UI = (() => {
         <div class="card-sub">${card.weaponType || card.slot || card.moveType || card.type}</div>
         <div class="card-stats">${statsHtml}</div>
       </div>
+      ${badgeHtml}
       ${qty > 1 ? `<div class="qty-badge">×${qty}</div>` : ''}
     `;
-    if (opts.onClick) div.onclick = opts.onClick;
+    if (opts.onClick) {
+      div.onclick = () => {
+        state.seenCards[card.id] = true;
+        save();
+        opts.onClick();
+      };
+    }
     return div;
   }
 
@@ -134,7 +203,7 @@ const UI = (() => {
 
     const grid = document.getElementById('barracksGrid');
     grid.innerHTML = '';
-    const deployables = [...GAME_DATA.units, ...GAME_DATA.buildings, ...GAME_DATA.manuals, ...GAME_DATA.heals]
+    const deployables = [...GAME_DATA.units, ...GAME_DATA.buildings, ...GAME_DATA.traps, ...GAME_DATA.manuals, ...GAME_DATA.heals]
       .filter(c => state.owned[c.id] && (barracksFilter === 'all' || c.type === barracksFilter));
     deployables.forEach(card => {
       grid.appendChild(renderCardEl(card, {
@@ -144,17 +213,71 @@ const UI = (() => {
   }
 
   function renderArmory() {
+    const typeOrder = { 'Weapon': 1, 'Armor': 2, 'Vehicle Part': 3, 'Trap': 4, 'Heal': 5, 'Building': 6, 'Manual': 7, 'Item': 8 };
+    const filter = document.getElementById('armoryFilterBar')?.querySelector('.pill-btn.active')?.dataset.filter || armoryFilter;
     const grid = document.getElementById('armoryGrid');
     grid.innerHTML = '';
-    Object.keys(state.owned).forEach(cid => {
-      const card = GAME_DATA.allById[cid];
-      if (!card || card.type === 'Unit') return;
-      if (armoryFilter !== 'all' && card.type !== armoryFilter) return;
-      grid.appendChild(renderCardEl(card, {
-        hideDeck: true,
-        onClick: ['Heal', 'Building', 'Manual'].includes(card.type) ? () => openCardModal(card.id) : null
-      }));
+    Object.keys(state.owned)
+      .map(cid => GAME_DATA.allById[cid])
+      .filter(card => card && card.type !== 'Unit' && (filter === 'all' || card.type === filter))
+      .sort((a, b) => (typeOrder[a.type] || 99) - (typeOrder[b.type] || 99) || a.name.localeCompare(b.name))
+      .forEach(card => {
+        grid.appendChild(renderCardEl(card, {
+          hideDeck: true,
+          onClick: ['Heal', 'Building', 'Trap', 'Manual'].includes(card.type) ? () => openCardModal(card.id) : null
+        }));
+      });
+
+    renderChecklist();
+  }
+
+  function renderChecklist() {
+    const box = document.getElementById('collectorChecklist');
+    if (!box) return;
+    const items = [...GAME_DATA.weapons, ...GAME_DATA.armor, ...GAME_DATA.vehicleParts];
+    const ownedCount = items.filter(it => (state.owned[it.id] || 0) > 0).length;
+    box.innerHTML = '';
+
+    const summary = document.createElement('div');
+    summary.className = 'check-item ' + (ownedCount === items.length ? 'done' : '');
+    summary.style.gridColumn = '1 / -1';
+    summary.innerHTML = `<strong>Collection Progress: ${ownedCount} / ${items.length}</strong><span>Full Set Bonus: +500 Coins &amp; +25 Scrap</span>`;
+    box.appendChild(summary);
+
+    items.forEach(it => {
+      const got = (state.owned[it.id] || 0) > 0;
+      const el = document.createElement('div');
+      el.className = 'check-item ' + (got ? 'done' : '');
+      el.innerHTML = `<span>${got ? '✓' : '○'} ${it.name}</span><span>${got ? 'Claimed' : '+25¢ / +2 Scrap'}</span>`;
+      box.appendChild(el);
     });
+  }
+
+  function checkCollectorRewards() {
+    if (!state.claimedChecklist) state.claimedChecklist = {};
+    const items = [...GAME_DATA.weapons, ...GAME_DATA.armor, ...GAME_DATA.vehicleParts];
+    let newlyClaimed = 0;
+    items.forEach(it => {
+      if ((state.owned[it.id] || 0) > 0 && !state.claimedChecklist[it.id]) {
+        state.claimedChecklist[it.id] = true;
+        state.coins += 25;
+        state.scrap += 2;
+        state.owned.i_scrap = state.scrap;
+        newlyClaimed++;
+      }
+    });
+    if (newlyClaimed > 0) {
+      showToast(`Checklist reward: +${newlyClaimed * 25} Coins & +${newlyClaimed * 2} Scrap!`);
+    }
+    const allDone = items.every(it => (state.owned[it.id] || 0) > 0);
+    if (allDone && !state.claimedFullChecklist) {
+      state.claimedFullChecklist = true;
+      state.coins += 500;
+      state.scrap += 25;
+      state.owned.i_scrap = state.scrap;
+      showToast('FULL ARMORY CHECKLIST COMPLETE! +500 Coins & +25 Scrap!');
+    }
+    save();
   }
 
   function openCardModal(cardId) {
@@ -239,11 +362,17 @@ const UI = (() => {
       const box = document.createElement('div');
       box.className = 'info-desc-box';
       if (card.type === 'Heal') {
-        box.innerHTML = `<strong>Effect:</strong> Restores HP to friendly <strong>${card.target}</strong> units inside a ${card.radius}px radius.<br><br>Collect duplicate copies from Supply Packs and upgrade here for <strong>+12% healing per level</strong>.`;
+        box.innerHTML = `<strong>Effect:</strong> Restores HP to friendly <strong>${card.target}</strong> units inside a ${card.radius}px radius.<br><br>Upgrade for <strong>+12% healing per level</strong>.`;
       } else if (card.type === 'Manual') {
-        box.innerHTML = `<strong>Effect:</strong> Calls down an instant strike dealing heavy splash damage inside a ${card.radius}px radius.<br><br>Upgrade with duplicate copies + Coins for <strong>+12% damage per level</strong>.`;
+        box.innerHTML = `<strong>Effect:</strong> Calls down an explosive strike dealing splash damage inside a ${card.radius}px radius (bypasses armor).<br><br>Upgrade for <strong>+12% damage per level</strong>.`;
+      } else if (card.type === 'Trap') {
+        box.innerHTML = card.blockVehicle
+          ? `<strong>Effect:</strong> Anti-Tank Hedgehog blocks &amp; grinds enemy ground vehicles.`
+          : `<strong>Effect:</strong> Land Mine detonates on contact, dealing explosive splash damage that bypasses armor.`;
       } else if (card.type === 'Building') {
-        box.innerHTML = `<strong>Effect:</strong> Deployable defensive structure placed on your side of the island.<br><br>Upgrade with duplicate copies + Coins for <strong>+12% HP &amp; DMG per level</strong>.`;
+        box.innerHTML = card.regenBoost
+          ? `<strong>Effect:</strong> Oil Rig generates extra battle energy (+${card.regenBoost}/s).`
+          : `<strong>Effect:</strong> Deployable defensive structure on your side of the island.`;
       }
       slotsEl.appendChild(box);
     }
@@ -258,35 +387,37 @@ const UI = (() => {
     const card = GAME_DATA.allById[currentCardId];
     const lvl = getCardLevel(currentCardId);
     const mult = 1 + (lvl - 1) * 0.12;
+    const nextMult = 1 + lvl * 0.12;
     const el = document.getElementById('loadoutStats');
     if (card.type === 'Unit') {
       const s = computeUnitStats(currentCardId);
+      const nextHp = Math.round(s.hp * (nextMult / mult));
+      const nextDmg = Math.round(s.dmg * (nextMult / mult));
       el.innerHTML = `
-        <div class="stat-row"><span>LEVEL</span><strong>Lv.${s.level}</strong></div>
-        <div class="stat-row"><span>HP</span><strong>${s.hp}</strong></div>
-        <div class="stat-row"><span>DMG</span><strong>${s.dmg}</strong></div>
+        <div class="stat-row"><span>LEVEL</span><strong>Lv.${s.level} → Lv.${s.level + 1}</strong></div>
+        <div class="stat-row"><span>HP</span><strong>${s.hp} → ${nextHp}</strong></div>
+        <div class="stat-row"><span>ARMOR / DEF</span><strong>${s.def}</strong></div>
+        <div class="stat-row"><span>DMG</span><strong>${s.dmg} → ${nextDmg}</strong></div>
         <div class="stat-row"><span>RANGE</span><strong>${s.range}</strong></div>
-        <div class="stat-row"><span>FIRE RATE</span><strong>${s.rof.toFixed(2)}s</strong></div>
         <div class="stat-row"><span>SPEED</span><strong>${s.speed}</strong></div>
       `;
     } else if (card.type === 'Heal') {
       el.innerHTML = `
-        <div class="stat-row"><span>LEVEL</span><strong>Lv.${lvl}</strong></div>
-        <div class="stat-row"><span>HEAL</span><strong>+${Math.round(card.heal * mult)} HP</strong></div>
+        <div class="stat-row"><span>LEVEL</span><strong>Lv.${lvl} → Lv.${lvl + 1}</strong></div>
+        <div class="stat-row"><span>HEAL</span><strong>+${Math.round(card.heal * mult)} → +${Math.round(card.heal * nextMult)} HP</strong></div>
         <div class="stat-row"><span>RADIUS</span><strong>${card.radius}px</strong></div>
-        <div class="stat-row"><span>TARGET</span><strong>${card.target.toUpperCase()}</strong></div>
       `;
-    } else if (card.type === 'Manual') {
+    } else if (card.type === 'Manual' || card.type === 'Trap') {
       el.innerHTML = `
-        <div class="stat-row"><span>LEVEL</span><strong>Lv.${lvl}</strong></div>
-        <div class="stat-row"><span>DAMAGE</span><strong>${Math.round(card.dmg * mult)}</strong></div>
-        <div class="stat-row"><span>RADIUS</span><strong>${card.radius}px</strong></div>
+        <div class="stat-row"><span>LEVEL</span><strong>Lv.${lvl} → Lv.${lvl + 1}</strong></div>
+        <div class="stat-row"><span>HP</span><strong>${Math.round((card.hp || 0) * mult)} → ${Math.round((card.hp || 0) * nextMult)}</strong></div>
+        <div class="stat-row"><span>DMG</span><strong>${Math.round((card.dmg || 0) * mult)} → ${Math.round((card.dmg || 0) * nextMult)}</strong></div>
       `;
     } else if (card.type === 'Building') {
       el.innerHTML = `
-        <div class="stat-row"><span>LEVEL</span><strong>Lv.${lvl}</strong></div>
-        <div class="stat-row"><span>HP</span><strong>${Math.round(card.hp * mult)}</strong></div>
-        ${card.dmg ? `<div class="stat-row"><span>DMG</span><strong>${Math.round(card.dmg * mult)}</strong></div>` : ''}
+        <div class="stat-row"><span>LEVEL</span><strong>Lv.${lvl} → Lv.${lvl + 1}</strong></div>
+        <div class="stat-row"><span>HP</span><strong>${Math.round(card.hp * mult)} → ${Math.round(card.hp * nextMult)}</strong></div>
+        ${card.dmg ? `<div class="stat-row"><span>DMG</span><strong>${Math.round(card.dmg * mult)} → ${Math.round(card.dmg * nextMult)}</strong></div>` : ''}
         ${card.regenBoost ? `<div class="stat-row"><span>ENERGY</span><strong>+${card.regenBoost}/s</strong></div>` : ''}
       `;
     }
@@ -297,20 +428,18 @@ const UI = (() => {
     if (!btn || !currentCardId) return;
     const req = getUpgradeReq(currentCardId);
     const qty = state.owned[currentCardId] || 0;
-    const canUp = qty >= req.copies && state.coins >= req.coins;
     btn.textContent = `UPGRADE (${qty}/${req.copies} copies, ${req.coins}¢)`;
-    btn.disabled = !canUp;
+    btn.disabled = !canUpgrade(currentCardId);
   }
 
   function upgradeCurrentCard() {
-    if (!currentCardId) return;
-    const req = getUpgradeReq(currentCardId);
-    const qty = state.owned[currentCardId] || 0;
-    if (qty < req.copies || state.coins < req.coins) {
-      showToast(`Need ${req.copies} copies and ${req.coins} Coins to upgrade.`);
+    if (!currentCardId || !canUpgrade(currentCardId)) {
+      const req = getUpgradeReq(currentCardId);
+      showToast(`Need ${req.copies} copies and ${req.coins} Coins.`);
       return;
     }
-    state.owned[currentCardId] = qty - (req.copies - 1);
+    const req = getUpgradeReq(currentCardId);
+    state.owned[currentCardId] = (state.owned[currentCardId] || 0) - (req.copies - 1);
     state.coins -= req.coins;
     state.levels[currentCardId] = getCardLevel(currentCardId) + 1;
     save();
@@ -321,14 +450,13 @@ const UI = (() => {
     updateUpgradeButton();
     renderBarracks();
     renderArmory();
-    showToast(`${card.name} upgraded to Lv.${getCardLevel(currentCardId)} (+12% stats)!`);
+    showToast(`${card.name} upgraded to Lv.${getCardLevel(currentCardId)}!`);
   }
 
   function closeLoadout() { document.getElementById('loadoutModal').classList.add('hidden'); }
 
   function toggleDeck(cid) {
     if (state.deck.includes(cid)) {
-      if (state.deck.length <= 4) { showToast('Keep at least 4 cards in your deck.'); return; }
       state.deck = state.deck.filter(x => x !== cid);
     } else {
       if (state.deck.length >= 6) { showToast('Deck limit is 6 cards. Remove one first.'); return; }
@@ -353,14 +481,30 @@ const UI = (() => {
     }
     save();
 
-    const pool = GAME_DATA.packPools[tier === 'victory' ? 'tactical' : tier];
-    const count = tier === 'victory' ? 4 : 5;
     currentPackCards = [];
-    for (let i = 0; i < count; i++) {
-      const pick = pool[Math.floor(Math.random() * pool.length)];
-      currentPackCards.push(pick);
-      state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
+    if (tier === 'victory') {
+      const troopCount = Math.random() < 0.25 ? 2 : 1;
+      for (let t = 0; t < troopCount; t++) {
+        const uPick = GAME_DATA.pickWeightedCard(GAME_DATA.units);
+        currentPackCards.push(uPick);
+        state.owned[uPick.id] = (state.owned[uPick.id] || 0) + 1;
+      }
+      const fillerPool = GAME_DATA.packPools.tactical;
+      while (currentPackCards.length < 4) {
+        const pick = GAME_DATA.pickWeightedCard(fillerPool);
+        currentPackCards.push(pick);
+        state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
+      }
+    } else {
+      const pool = GAME_DATA.packPools[tier];
+      for (let i = 0; i < 5; i++) {
+        const pick = GAME_DATA.pickWeightedCard(pool);
+        currentPackCards.push(pick);
+        state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
+      }
     }
+
+    checkCollectorRewards();
     save();
 
     document.getElementById('sealedPack').classList.remove('torn');
@@ -370,6 +514,16 @@ const UI = (() => {
     document.getElementById('swipeFill').style.width = '0%';
     document.getElementById('swipeHandle').style.left = '2px';
     document.getElementById('packModal').classList.remove('hidden');
+  }
+
+  function toggleOddsBox() {
+    const box = document.getElementById('packOddsBox');
+    if (!box) return;
+    box.innerHTML = `
+      <strong>Rarity &amp; Balance Weighting:</strong> Common ~75w, Rare ~38w, Epic ~18w, Legendary ~6w (high-DMG 80+ &amp; Minigun further weighted down to prevent spam).<br>
+      <strong>Victory Pack Odds:</strong> Guaranteed <strong>1 Troop</strong> + <strong>25% chance</strong> for a <strong>2nd Troop</strong> (4 cards total).
+    `;
+    box.classList.toggle('hidden');
   }
 
   function initSwipe() {
@@ -433,11 +587,68 @@ const UI = (() => {
     if (state.scrap < 10) { showToast('Need 10 Scrap Metal (destroy enemy vehicles in Arena!).'); return; }
     state.scrap -= 10;
     const pool = [...GAME_DATA.weapons, ...GAME_DATA.vehicleParts, ...GAME_DATA.armor];
-    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const pick = GAME_DATA.pickWeightedCard(pool);
     state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
+    checkCollectorRewards();
     save(); renderArmory(); Sound.flip(pick.rarity);
     showToast(`Forged: ${pick.name} (${pick.rarity.toUpperCase()})!`);
   }
+
+  function switchTab(tabName) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tabName));
+    if (tabName === 'barracks') renderBarracks();
+    if (tabName === 'armory') renderArmory();
+  }
+
+  function exportSave() {
+    const box = document.getElementById('saveTransferBox');
+    if (box) box.value = JSON.stringify(state);
+    showToast('Save JSON exported to box below.');
+  }
+
+  function importSave() {
+    const box = document.getElementById('saveTransferBox');
+    if (!box || !box.value.trim()) { showToast('Paste save JSON first.'); return; }
+    try {
+      const parsed = JSON.parse(box.value.trim());
+      state = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...parsed };
+      save(); renderBarracks(); renderArmory();
+      showToast('Save loaded!');
+    } catch (_) {
+      showToast('Invalid save JSON.');
+    }
+  }
+
+  function resetSave() {
+    localStorage.removeItem('ib_save_v8');
+    state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    save(); renderBarracks(); renderArmory();
+    showToast('Save deleted and reset to default.');
+  }
+
+  function openDebug() {
+    const wrap = document.getElementById('debugCardControls');
+    if (wrap) {
+      wrap.innerHTML = '';
+      ['u_minigun', 'u_htank', 'u_bomber', 'u_carrier', 'b_oil', 't_mine', 't_hedgehog', 'h_medkit'].forEach(cid => {
+        const c = GAME_DATA.allById[cid];
+        if (!c) return;
+        const b = document.createElement('button');
+        b.className = 'icon-btn';
+        b.textContent = `+1 ${c.name}`;
+        b.onclick = () => {
+          state.owned[cid] = (state.owned[cid] || 0) + 1;
+          checkCollectorRewards(); save(); renderBarracks(); renderArmory();
+          showToast(`Added +1 ${c.name}`);
+        };
+        wrap.appendChild(b);
+      });
+    }
+    document.getElementById('debugModal').classList.remove('hidden');
+  }
+
+  function closeDebug() { document.getElementById('debugModal').classList.add('hidden'); }
 
   function bindPillBar(barId, setter, rerender) {
     const bar = document.getElementById(barId);
@@ -460,31 +671,85 @@ const UI = (() => {
     document.getElementById('artPackVictory').innerHTML = Sprites.packSVG('victory');
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.onclick = () => {
-        Sound.click();
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById('view-' + btn.dataset.tab).classList.add('active');
-        if (btn.dataset.tab === 'barracks') renderBarracks();
-        if (btn.dataset.tab === 'armory') renderArmory();
-      };
+      btn.onclick = () => { Sound.click(); switchTab(btn.dataset.tab); };
     });
 
     bindPillBar('barracksFilterBar', v => { barracksFilter = v; }, renderBarracks);
     bindPillBar('armoryFilterBar', v => { armoryFilter = v; }, renderArmory);
 
+    const sfxSlider = document.getElementById('sfxVolSlider');
+    if (sfxSlider) {
+      sfxSlider.oninput = (e) => {
+        const v = parseInt(e.target.value, 10);
+        Sound.setSfxVolume(v / 100);
+        document.getElementById('sfxVolLabel').textContent = v + '%';
+      };
+    }
+    const musicSlider = document.getElementById('musicVolSlider');
+    if (musicSlider) {
+      musicSlider.value = state.musicVol ?? 50;
+      document.getElementById('musicVolLabel').textContent = (state.musicVol ?? 50) + '%';
+      musicSlider.oninput = (e) => {
+        const v = parseInt(e.target.value, 10);
+        state.musicVol = v;
+        Sound.setMusicVolume(v / 100);
+        document.getElementById('musicVolLabel').textContent = v + '%';
+        save();
+      };
+    }
+    const vibBtn = document.getElementById('vibToggleBtn');
+    if (vibBtn) {
+      vibBtn.textContent = `VIBRATION: ${state.vibration ? 'ON' : 'OFF'}`;
+      vibBtn.onclick = () => {
+        state.vibration = !state.vibration;
+        Sound.setVibration(state.vibration);
+        vibBtn.textContent = `VIBRATION: ${state.vibration ? 'ON' : 'OFF'}`;
+        save();
+      };
+    }
+    const presetSel = document.getElementById('movePresetSelect');
+    if (presetSel) {
+      presetSel.value = state.movePreset || 'wasd';
+      presetSel.onchange = (e) => {
+        state.movePreset = e.target.value;
+        Engine.setKeybinds(e.target.value === 'arrows' ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' } : { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' });
+        save();
+      };
+    }
+
+    const verEl = document.getElementById('versionTrigger');
+    if (verEl) {
+      verEl.onclick = () => {
+        versionClicks++;
+        if (versionClicks >= 5) {
+          versionClicks = 0;
+          openDebug();
+        } else {
+          showToast(`Version v0.8.0-alpha (${5 - versionClicks} more clicks for Debug Menu)`);
+        }
+      };
+    }
+
     document.getElementById('muteBtn').onclick = (e) => {
       const m = Sound.toggleMute();
       e.target.textContent = m ? 'SFX: OFF' : 'SFX: ON';
     };
-    document.getElementById('startBattleBtn').onclick = () => Engine.start(state.deck);
+
+    document.getElementById('startBattleBtn').onclick = () => {
+      if (state.deck.length < 4) {
+        showToast('Add at least 4 cards to your Battle Deck before starting!');
+        return;
+      }
+      Engine.start(state.deck, getAverageDeckLevel());
+    };
+
     document.getElementById('playAgainBtn').onclick = () => {
       document.getElementById('resultOverlay').classList.add('hidden');
       document.getElementById('battleOverlay').classList.remove('hidden');
     };
 
     initSwipe();
+    checkCollectorRewards();
     updateTopBar();
     renderBarracks();
     renderArmory();
@@ -495,10 +760,21 @@ const UI = (() => {
 
   return {
     openCardModal, closeLoadout, toggleDeckCurrent, upgradeCurrentCard,
-    openPackModal, flipAllRevealed, closePackModal, craftWithScrap,
+    openPackModal, flipAllRevealed, closePackModal, craftWithScrap, toggleOddsBox,
+    switchTab, exportSave, importSave, resetSave, closeDebug,
     computeUnitStats, getEquippedWeapon, getCardLevel,
     addCoins: (n) => { state.coins += n; save(); },
     addScrap: (n) => { state.scrap += n; state.owned.i_scrap = state.scrap; save(); },
-    addVictoryPack: (n) => { state.victoryPacks += n; save(); }
+    addVictoryPack: (n) => { state.victoryPacks += n; save(); },
+    debugGiveCoins: (n) => { state.coins += n; save(); showToast(`+${n} Coins`); },
+    debugGiveScrap: (n) => { state.scrap += n; state.owned.i_scrap = state.scrap; save(); showToast(`+${n} Scrap`); },
+    debugGiveVictoryPack: (n) => { state.victoryPacks += n; save(); showToast(`+${n} Victory Packs`); },
+    debugUnlockAll: () => {
+      Object.keys(GAME_DATA.allById).forEach(id => {
+        if (!state.owned[id]) state.owned[id] = 1;
+      });
+      checkCollectorRewards(); save(); renderBarracks(); renderArmory();
+      showToast('Unlocked all cards!');
+    }
   };
 })();

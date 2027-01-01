@@ -38,7 +38,7 @@ const GAME_DATA = {
     { id: 'w_svd', name: 'SVD Dragunov', type: 'Weapon', weaponType: 'DMR', rarity: 'rare', dmg: 44, rof: 0.95, range: 205 },
     { id: 'w_m110', name: 'M110 SASS', type: 'Weapon', weaponType: 'DMR', rarity: 'epic', dmg: 52, rof: 0.88, range: 215 },
     // Explosives
-    { id: 'w_rpg7', name: 'RPG-7', type: 'Weapon', weaponType: 'Explosive', rarity: 'rare', dmg: 90, rof: 2.1, range: 170, splash: 42 },
+    { id: 'w_rpg7', name: 'RPG-7', type: 'Weapon', weaponType: 'Explosive', rarity: 'rare', dmg: 90, rof: 2.1, range: 170, splash: 42, isExplosive: true },
     { id: 'w_m79', name: 'M79 Grenade Launcher', type: 'Weapon', weaponType: 'Explosive', rarity: 'common', dmg: 58, rof: 1.75, range: 155, splash: 38 }
   ],
 
@@ -87,6 +87,10 @@ const GAME_DATA = {
     { id: 'm_smoke', name: 'Tactical Flare', type: 'Manual', cost: 2, rarity: 'common', dmg: 90, radius: 70 }
   ],
 
+  traps: [
+    { id: 't_mine', name: 'AP Land Mine', type: 'Trap', cost: 2, rarity: 'common', hp: 60, dmg: 135, radius: 42, armorPen: 0.4, splash: 42 },
+    { id: 't_hedgehog', name: 'Anti-Tank Hedgehog', type: 'Trap', cost: 2, rarity: 'rare', hp: 520, dmg: 25, radius: 26, blockVehicle: true }
+  ],
   buildings: [
     { id: 'b_oil', name: 'Oil Rig', type: 'Building', cost: 3, rarity: 'rare', hp: 360, regenBoost: 0.35, range: 0, dmg: 0, rof: 9 },
     { id: 'b_mgnest', name: 'MG Nest', type: 'Building', cost: 3, rarity: 'common', hp: 420, dmg: 18, rof: 0.32, range: 155 },
@@ -163,12 +167,12 @@ const GAME_DATA = {
     },
     {
       id: 'u_ltank', name: 'Light Tank', type: 'Unit', unitClass: 'vehicle', moveType: 'ground',
-      cost: 4, rarity: 'common', baseHp: 560, baseSpeed: 46, baseDmg: 42, baseRof: 1.25, baseRange: 150,
+      cost: 4, rarity: 'common', baseHp: 560, baseSpeed: 46, baseDmg: 42, baseRof: 1.25, baseRange: 150, splash: 18, isExplosive: true,
       slots: ['barrel', 'shells', 'treads', 'plating']
     },
     {
       id: 'u_htank', name: 'Heavy Tank', type: 'Unit', unitClass: 'vehicle', moveType: 'ground',
-      cost: 6, rarity: 'epic', baseHp: 980, baseSpeed: 30, baseDmg: 82, baseRof: 1.75, baseRange: 165, splash: 26,
+      cost: 6, rarity: 'epic', baseHp: 980, baseSpeed: 30, baseDmg: 82, baseRof: 1.75, baseRange: 165, splash: 26, isExplosive: true,
       slots: ['barrel', 'shells', 'sight', 'treads', 'plating']
     },
     {
@@ -213,7 +217,7 @@ GAME_DATA.allById = {};
 [
   ...GAME_DATA.weapons, ...GAME_DATA.armor, ...GAME_DATA.vehicleParts,
   ...GAME_DATA.heals, ...GAME_DATA.manuals, ...GAME_DATA.buildings,
-  ...GAME_DATA.items, ...GAME_DATA.units
+  ...GAME_DATA.items, ...GAME_DATA.traps, ...GAME_DATA.units
 ].forEach(c => { GAME_DATA.allById[c.id] = c; });
 
 GAME_DATA.packPools = {
@@ -235,6 +239,26 @@ GAME_DATA.packPools = {
     ...GAME_DATA.armor.filter(c => c.rarity !== 'common'),
     ...GAME_DATA.vehicleParts.filter(c => c.rarity !== 'common'),
     ...GAME_DATA.manuals, ...GAME_DATA.buildings,
-    ...GAME_DATA.units.filter(c => c.rarity !== 'common')
-  ]
+    ...GAME_DATA.units.filter(c => c.rarity !== 'common'),
+    ...GAME_DATA.traps.filter(c => c.rarity !== 'common')
+  ],
+  trapsAll: GAME_DATA.traps
 };
+
+GAME_DATA.rarityWeight = function(card) {
+  const baseW = card.rarity === 'legendary' ? 6 : card.rarity === 'epic' ? 18 : card.rarity === 'rare' ? 38 : 75;
+  const highDmgPenalty = (card.dmg || card.baseDmg || 0) >= 80 ? 0.45 : ((card.dmg || card.baseDmg || 0) >= 50 ? 0.72 : 1.0);
+  const specialPenalty = card.id === 'u_minigun' ? 0.35 : 1.0;
+  return Math.max(2, Math.round(baseW * highDmgPenalty * specialPenalty));
+};
+
+GAME_DATA.pickWeightedCard = function(pool) {
+  const total = pool.reduce((sum, c) => sum + GAME_DATA.rarityWeight(c), 0);
+  let r = Math.random() * total;
+  for (const c of pool) {
+    r -= GAME_DATA.rarityWeight(c);
+    if (r <= 0) return c;
+  }
+  return pool[pool.length - 1];
+};
+

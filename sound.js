@@ -1,7 +1,10 @@
-// sound.js — Procedural Web Audio API tactical SFX
+// sound.js — Procedural Web Audio API SFX with Volume Control + Music/Vibration Placeholders
 const Sound = (() => {
   let ctx = null;
   let muted = false;
+  let sfxVolume = 0.85;
+  let musicVolume = 0.5;
+  let vibrationEnabled = true;
 
   function ensure() {
     if (!ctx) {
@@ -12,8 +15,14 @@ const Sound = (() => {
     return ctx;
   }
 
+  function effGain(g) {
+    if (muted || sfxVolume <= 0) return 0;
+    return g * sfxVolume;
+  }
+
   function noiseBurst(dur, freq, q, gainVal) {
-    if (muted) return;
+    const gv = effGain(gainVal);
+    if (gv <= 0) return;
     const c = ensure(); if (!c) return;
     const buf = c.createBuffer(1, c.sampleRate * dur, c.sampleRate);
     const data = buf.getChannelData(0);
@@ -25,21 +34,22 @@ const Sound = (() => {
     filt.frequency.value = freq;
     filt.Q.value = q;
     const g = c.createGain();
-    g.gain.setValueAtTime(gainVal, c.currentTime);
+    g.gain.setValueAtTime(gv, c.currentTime);
     g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
     src.connect(filt); filt.connect(g); g.connect(c.destination);
     src.start();
   }
 
   function tone(freq, endFreq, dur, type, gainVal) {
-    if (muted) return;
+    const gv = effGain(gainVal || 0.08);
+    if (gv <= 0) return;
     const c = ensure(); if (!c) return;
     const osc = c.createOscillator();
     osc.type = type || 'triangle';
     osc.frequency.setValueAtTime(freq, c.currentTime);
     if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, c.currentTime + dur);
     const g = c.createGain();
-    g.gain.setValueAtTime(gainVal || 0.08, c.currentTime);
+    g.gain.setValueAtTime(gv, c.currentTime);
     g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
     osc.connect(g); g.connect(c.destination);
     osc.start(); osc.stop(c.currentTime + dur);
@@ -48,10 +58,16 @@ const Sound = (() => {
   return {
     isMuted: () => muted,
     toggleMute() { muted = !muted; return muted; },
+    setSfxVolume(v) { sfxVolume = Math.max(0, Math.min(1, v)); },
+    getSfxVolume: () => sfxVolume,
+    setMusicVolume(v) { musicVolume = Math.max(0, Math.min(1, v)); },
+    getMusicVolume: () => musicVolume,
+    setVibration(v) { vibrationEnabled = !!v; },
+    getVibration: () => vibrationEnabled,
     click() { tone(520, 320, 0.05, 'triangle', 0.05); },
     deploy() { tone(180, 290, 0.12, 'sawtooth', 0.07); },
     shot(weaponType) {
-      if (muted) return;
+      if (muted || sfxVolume <= 0) return;
       if (weaponType === 'Sniper Rifle' || weaponType === 'DMR') {
         noiseBurst(0.14, 1800, 1.2, 0.12);
         tone(320, 70, 0.16, 'sawtooth', 0.08);
