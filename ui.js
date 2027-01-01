@@ -20,7 +20,102 @@ const UI = (() => {
     }
   };
 
-  let state = JSON.parse(localStorage.getItem('ib_save_v8') || 'null') || JSON.parse(JSON.stringify(DEFAULT_STATE));
+
+  // Compact + XOR-obfuscated + FNV-1a checksum save format: "IB9:<base64>"
+  function fnv1aHex(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return (h >>> 0).toString(16).padStart(8, '0');
+  }
+
+  function xorCipher(str, key = 'IB9_KEY_42') {
+    let out = '';
+    for (let i = 0; i < str.length; i++) {
+      out += String.fromCharCode(str.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+    }
+    return out;
+  }
+
+  function toBase64Unicode(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function fromBase64Unicode(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function compactPayload(obj) {
+    return {
+      c: obj.coins,
+      s: obj.scrap,
+      vp: obj.victoryPacks,
+      mv: obj.musicVol ?? 50,
+      vb: obj.vibration !== false ? 1 : 0,
+      mp: obj.movePreset || 'wasd',
+      o: obj.owned || {},
+      lv: obj.levels || {},
+      d: obj.deck || [],
+      lo: obj.loadouts || {},
+      sc: obj.seenCards || {},
+      cc: obj.claimedChecklist || {},
+      cf: obj.claimedFullChecklist ? 1 : 0
+    };
+  }
+
+  function expandPayload(p) {
+    if (!p || typeof p !== 'object' || typeof p.c !== 'number' || typeof p.s !== 'number' || !Array.isArray(p.d) || typeof p.o !== 'object') {
+      throw new Error('Invalid save schema');
+    }
+    return {
+      ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
+      coins: Math.max(0, Math.floor(p.c)),
+      scrap: Math.max(0, Math.floor(p.s)),
+      victoryPacks: Math.max(0, Math.floor(p.vp || 0)),
+      musicVol: typeof p.mv === 'number' ? p.mv : 50,
+      vibration: p.vb !== 0,
+      movePreset: p.mp === 'arrows' ? 'arrows' : 'wasd',
+      owned: p.o,
+      levels: p.lv || {},
+      deck: p.d,
+      loadouts: p.lo || {},
+      seenCards: p.sc || {},
+      claimedChecklist: p.cc || {},
+      claimedFullChecklist: !!p.cf
+    };
+  }
+
+  function encodeSaveString(obj) {
+    const raw = JSON.stringify(compactPayload(obj));
+    const sig = fnv1aHex(raw);
+    const wrapped = JSON.stringify({ sig, data: raw });
+    return 'IB9:' + toBase64Unicode(xorCipher(wrapped));
+  }
+
+  function decodeSaveString(token) {
+    if (typeof token !== 'string') throw new Error('Invalid token');
+    const clean = token.trim();
+    if (!clean.startsWith('IB9:')) throw new Error('Missing IB9 prefix');
+    const decoded = xorCipher(fromBase64Unicode(clean.slice(4)));
+    const parsed = JSON.parse(decoded);
+    if (!parsed || typeof parsed.sig !== 'string' || typeof parsed.data !== 'string') {
+      throw new Error('Malformed save envelope');
+    }
+    if (fnv1aHex(parsed.data) !== parsed.sig) {
+      throw new Error('Save checksum mismatch');
+    }
+    return expandPayload(JSON.parse(parsed.data));
+  }
+
+  let state = (() => { try { const raw = localStorage.getItem('ib_save_v9'); return raw ? decodeSaveString(raw) : JSON.parse(JSON.stringify(DEFAULT_STATE)); } catch (_) { return JSON.parse(JSON.stringify(DEFAULT_STATE)); } })();
   if (!state.levels) state.levels = {};
   if (!state.seenCards) state.seenCards = {};
   let currentCardId = null;
@@ -40,7 +135,7 @@ const UI = (() => {
   }
 
   function save() {
-    localStorage.setItem('ib_save_v8', JSON.stringify(state));
+    localStorage.setItem('ib_save_v9', encodeSaveString(state));
     updateTopBar();
   }
 
@@ -603,7 +698,7 @@ const UI = (() => {
 
   function exportSave() {
     const box = document.getElementById('saveTransferBox');
-    if (box) box.value = JSON.stringify(state);
+    if (box) box.value = encodeSaveString(state);
     showToast('Save JSON exported to box below.');
   }
 
@@ -611,8 +706,7 @@ const UI = (() => {
     const box = document.getElementById('saveTransferBox');
     if (!box || !box.value.trim()) { showToast('Paste save JSON first.'); return; }
     try {
-      const parsed = JSON.parse(box.value.trim());
-      state = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...parsed };
+      state = decodeSaveString(box.value.trim());
       save(); renderBarracks(); renderArmory();
       showToast('Save loaded!');
     } catch (_) {
@@ -621,7 +715,7 @@ const UI = (() => {
   }
 
   function resetSave() {
-    localStorage.removeItem('ib_save_v8');
+    localStorage.removeItem('ib_save_v9');
     state = JSON.parse(JSON.stringify(DEFAULT_STATE));
     save(); renderBarracks(); renderArmory();
     showToast('Save deleted and reset to default.');
@@ -725,7 +819,7 @@ const UI = (() => {
           versionClicks = 0;
           openDebug();
         } else {
-          showToast(`Version v0.8.0-alpha (${5 - versionClicks} more clicks for Debug Menu)`);
+          showToast(`Version v0.9.0 (${5 - versionClicks} more clicks for Debug Menu)`);
         }
       };
     }

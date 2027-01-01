@@ -654,6 +654,24 @@ body {
   color: var(--brass-bright);
 }
 
+.brand-ver {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--brass);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(212, 163, 74, 0.45);
+  border-radius: 5px;
+  padding: 1px 5px;
+  margin-left: 4px;
+  cursor: pointer;
+  letter-spacing: 0.4px;
+  vertical-align: middle;
+}
+.brand-ver:hover {
+  color: #fff;
+  border-color: var(--brass-bright);
+}
+
 </style>
 </head>
 <body>
@@ -663,7 +681,7 @@ body {
       <div class="brand">
         <div class="brand-badge">I&amp;B</div>
         <div>
-          <div class="brand-title">IRON &amp; BRASS</div>
+          <div class="brand-title">IRON &amp; BRASS <span id="versionTrigger" class="brand-ver" title="Click 5 times to unlock Debug Menu">v0.9.0</span></div>
           <div class="brand-sub">Tactical Deckbuilder</div>
         </div>
       </div>
@@ -983,9 +1001,6 @@ body {
         </div>
       </div>
     </div>
-    <footer class="app-footer">
-      <span id="versionTrigger" class="version-link" title="Click 5 times to unlock Debug Menu">v0.8.0-alpha</span>
-    </footer>
 
     <!-- DEBUG MENU MODAL -->
     <div id="debugModal" class="modal hidden">

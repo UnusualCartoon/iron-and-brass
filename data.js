@@ -247,8 +247,8 @@ GAME_DATA.packPools = {
 
 GAME_DATA.rarityWeight = function(card) {
   const baseW = card.rarity === 'legendary' ? 6 : card.rarity === 'epic' ? 18 : card.rarity === 'rare' ? 38 : 75;
-  const highDmgPenalty = (card.dmg || card.baseDmg || 0) >= 80 ? 0.45 : ((card.dmg || card.baseDmg || 0) >= 50 ? 0.72 : 1.0);
-  const specialPenalty = card.id === 'u_minigun' ? 0.35 : 1.0;
+  const highDmgPenalty = (card.dmg || card.baseDmg || 0) >= 95 ? 0.75 : 1.0;
+  const specialPenalty = card.id === 'u_minigun' ? 0.85 : 1.0;
   return Math.max(2, Math.round(baseW * highDmgPenalty * specialPenalty));
 };
 
