@@ -1,4 +1,4 @@
-// sprites.js — Crisp Tactical SVG Art (with custom PNG asset toggle for hand-drawn sprites)
+// sprites.js — Crisp Tactical SVG Art
 const USE_CUSTOM_ASSETS = false;
 
 const Sprites = (() => {
@@ -69,7 +69,6 @@ const Sprites = (() => {
         <rect x="64" y="42" width="8" height="14" rx="2" fill="#3b2f26"/>
       `);
     }
-    // Rifle default with proper stock, pistol grip, trigger guard, magazine & optic rail
     return wrap(`
       <path d="M10 38 L28 31 L32 39 L12 47 Z" fill="#4d3d2f" stroke="#18201b" stroke-width="2"/>
       <rect x="28" y="29" width="56" height="10" rx="1" fill="#38423d" stroke="#18201b" stroke-width="2"/>
@@ -127,14 +126,14 @@ const Sprites = (() => {
         <rect x="76" y="20" width="32" height="5" fill="#3a453f"/>
       `);
     }
-    // Infantry silhouette
+    // Top-down .io style troop icon (circle body + two hands + gun)
     return wrap(`
-      <circle cx="60" cy="20" r="10" fill="#d9c0a3" stroke="#151a17" stroke-width="2"/>
-      <path d="M48 18 Q60 6 72 18 Z" fill="#4f633d" stroke="${c}" stroke-width="2"/>
-      <rect x="46" y="30" width="28" height="24" rx="5" fill="#586f43" stroke="#151a17" stroke-width="2"/>
-      <rect x="34" y="38" width="54" height="6" rx="2" fill="#28302c"/>
-      <rect x="48" y="54" width="10" height="14" rx="2" fill="#364231"/>
-      <rect x="62" y="54" width="10" height="14" rx="2" fill="#364231"/>
+      <rect x="56" y="30" width="34" height="8" rx="2" fill="#2c332f" stroke="#111" stroke-width="2"/>
+      <rect x="78" y="32" width="18" height="4" fill="#1b211e"/>
+      <circle cx="50" cy="36" r="16" fill="#586f43" stroke="#151a17" stroke-width="2.5"/>
+      <circle cx="50" cy="36" r="10" fill="#435633" stroke="${c}" stroke-width="2"/>
+      <circle cx="66" cy="28" r="5" fill="#d9b99b" stroke="#151a17" stroke-width="1.5"/>
+      <circle cx="68" cy="41" r="5" fill="#d9b99b" stroke="#151a17" stroke-width="1.5"/>
     `);
   }
 

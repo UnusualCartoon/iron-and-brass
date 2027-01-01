@@ -67,12 +67,12 @@
             <div id="battleOverlay" class="battle-overlay">
               <div class="overlay-card">
                 <h2>PENINSULA ASSAULT</h2>
-                <p>Two lanes surrounded by naval flanking channels. Left lane crosses the bridge; right lane is a land causeway. Capture a side tower to unlock forward deployment on that side.</p>
+                <p>Two lanes surrounded by naval flanking channels. Left lane crosses the bridge; right lane is a stone causeway. Capture a side tower to unlock forward deployment on that side.</p>
                 <div class="overlay-stats">
-                  <div><strong>Bases:</strong> Garrisoned rifle fire (no auto-air)</div>
-                  <div><strong>Sniper Towers:</strong> Long-range sniper fire</div>
+                  <div><strong>Land Units:</strong> Must cross the bridge or causeway</div>
+                  <div><strong>Heavy Bombers:</strong> Never stop flying — drop bombs overhead</div>
                   <div><strong>Water:</strong> Boats &amp; subs flank both sides</div>
-                  <div><strong>Air Units:</strong> Follow lanes, dive straight at targets</div>
+                  <div><strong>Bases:</strong> Garrisoned rifle fire + sniper towers</div>
                 </div>
                 <button id="startBattleBtn" class="btn-primary lg">DEPLOY TO BATTLE</button>
               </div>
@@ -132,7 +132,7 @@
         <div class="section-head">
           <div>
             <h2>BATTLE DECK (<span id="deckCount">0</span>/6)</h2>
-            <p class="muted">Click a unit card to customize its locked weapon class, armor, or vehicle parts, or level it up with duplicate copies + Coins.</p>
+            <p class="muted">Click any card to inspect stats, upgrade it with duplicates + Coins, equip visual gear, or swap it in/out of your deck.</p>
           </div>
           <div class="filter-row">
             <select id="barracksFilter" class="select-input">
@@ -156,7 +156,7 @@
         <div class="section-head">
           <div>
             <h2>SUPPLY PACKS</h2>
-            <p class="muted">Open packs by <strong>swiping across the foil seal</strong> to tear it open and reveal weapons, armor, vehicle parts, units, buildings, and strikes.</p>
+            <p class="muted">Swipe across the foil seal to tear it open and reveal weapons, armor, vehicle parts, units, buildings, heals, and strikes.</p>
           </div>
         </div>
 
@@ -225,13 +225,13 @@
     </main>
   </div>
 
-  <!-- LOADOUT MODAL -->
+  <!-- UNIFIED CARD INSPECT / LOADOUT / UPGRADE MODAL -->
   <div id="loadoutModal" class="modal hidden">
     <div class="modal-backdrop" onclick="UI.closeLoadout()"></div>
     <div class="modal-box">
       <div class="modal-head">
         <div>
-          <h2 id="loadoutTitle">UNIT LOADOUT</h2>
+          <h2 id="loadoutTitle">CARD DETAILS</h2>
           <div id="loadoutMeta" class="muted"></div>
         </div>
         <button class="icon-btn" onclick="UI.closeLoadout()">✕</button>
@@ -277,7 +277,6 @@
     </div>
   </div>
 
-  <!-- Modular scripts loaded in order from the root directory -->
   <script src="data.js"></script>
   <script src="sound.js"></script>
   <script src="sprites.js"></script>

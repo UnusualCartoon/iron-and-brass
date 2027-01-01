@@ -43,21 +43,17 @@ const GAME_DATA = {
   ],
 
   armor: [
-    // Helmets
     { id: 'a_h1', name: 'Field Cap', type: 'Armor', slot: 'helmet', rarity: 'common', hp: 20, def: 2, range: 10 },
     { id: 'a_h2', name: 'Steel Pot Helmet', type: 'Armor', slot: 'helmet', rarity: 'common', hp: 50, def: 5, range: 0 },
     { id: 'a_h3', name: 'Kevlar Tactical Helm', type: 'Armor', slot: 'helmet', rarity: 'rare', hp: 75, def: 8, range: 8 },
     { id: 'a_h4', name: 'Ballistic Visor Helm', type: 'Armor', slot: 'helmet', rarity: 'epic', hp: 110, def: 12, range: 15 },
-    // Vests
     { id: 'a_v1', name: 'Leather Harness', type: 'Armor', slot: 'vest', rarity: 'common', hp: 35, def: 3, speed: 6 },
     { id: 'a_v2', name: 'Kevlar Vest', type: 'Armor', slot: 'vest', rarity: 'common', hp: 85, def: 7, speed: 0 },
     { id: 'a_v3', name: 'Plated Flak Jacket', type: 'Armor', slot: 'vest', rarity: 'rare', hp: 140, def: 12, speed: -4 },
     { id: 'a_v4', name: 'Ceramic Heavy Plate', type: 'Armor', slot: 'vest', rarity: 'epic', hp: 210, def: 18, speed: -8 },
-    // Boots
     { id: 'a_b1', name: 'Canvas Boots', type: 'Armor', slot: 'boots', rarity: 'common', hp: 10, speed: 8 },
     { id: 'a_b2', name: 'Combat Treads', type: 'Armor', slot: 'boots', rarity: 'rare', hp: 30, def: 3, speed: 12 },
     { id: 'a_b3', name: 'Sprinter Greaves', type: 'Armor', slot: 'boots', rarity: 'epic', hp: 40, speed: 20 },
-    // Shields
     { id: 'a_s1', name: 'Riot Shield', type: 'Armor', slot: 'shield', rarity: 'rare', hp: 120, def: 10, speed: -8 },
     { id: 'a_s2', name: 'Ballistic Tower Shield', type: 'Armor', slot: 'shield', rarity: 'epic', hp: 220, def: 18, speed: -12 }
   ],
@@ -105,7 +101,6 @@ const GAME_DATA = {
   ],
 
   units: [
-    // INFANTRY
     {
       id: 'u_rifleman', name: 'Rifleman', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
       cost: 3, rarity: 'common', baseHp: 210, baseSpeed: 48, count: 1,
@@ -166,7 +161,6 @@ const GAME_DATA = {
       allowedWeaponTypes: ['Machine Gun'], onlyWeapons: ['w_minigun'], defaultWeapon: 'w_minigun',
       slots: ['weapon', 'helmet', 'vest']
     },
-    // VEHICLES (GROUND)
     {
       id: 'u_ltank', name: 'Light Tank', type: 'Unit', unitClass: 'vehicle', moveType: 'ground',
       cost: 4, rarity: 'common', baseHp: 560, baseSpeed: 46, baseDmg: 42, baseRof: 1.25, baseRange: 150,
@@ -177,7 +171,6 @@ const GAME_DATA = {
       cost: 6, rarity: 'epic', baseHp: 980, baseSpeed: 30, baseDmg: 82, baseRof: 1.75, baseRange: 165, splash: 26,
       slots: ['barrel', 'shells', 'sight', 'treads', 'plating']
     },
-    // VEHICLES (WATER FLANK)
     {
       id: 'u_sub', name: 'Attack Submarine', type: 'Unit', unitClass: 'vehicle', moveType: 'water',
       cost: 4, rarity: 'rare', baseHp: 460, baseSpeed: 42, baseDmg: 58, baseRof: 1.5, baseRange: 165,
@@ -193,7 +186,6 @@ const GAME_DATA = {
       cost: 7, rarity: 'legendary', baseHp: 1150, baseSpeed: 22, baseDmg: 30, baseRof: 1.8, baseRange: 200, isCarrier: true,
       slots: ['sight', 'mount', 'plating']
     },
-    // VEHICLES (AIR)
     {
       id: 'u_heli', name: 'Attack Heli', type: 'Unit', unitClass: 'vehicle', moveType: 'air',
       cost: 5, rarity: 'epic', baseHp: 440, baseSpeed: 58, baseDmg: 42, baseRof: 0.75, baseRange: 155,
@@ -206,7 +198,7 @@ const GAME_DATA = {
     },
     {
       id: 'u_bomber', name: 'Heavy Bomber', type: 'Unit', unitClass: 'vehicle', moveType: 'air',
-      cost: 6, rarity: 'legendary', baseHp: 560, baseSpeed: 54, baseDmg: 120, baseRof: 2.1, baseRange: 150, splash: 48,
+      cost: 6, rarity: 'legendary', baseHp: 560, baseSpeed: 54, baseDmg: 120, baseRof: 1.4, baseRange: 110, splash: 54,
       slots: ['shells', 'sight', 'plating']
     },
     {

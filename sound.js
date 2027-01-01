@@ -58,7 +58,7 @@ const Sound = (() => {
       } else if (weaponType === 'Shotgun') {
         noiseBurst(0.18, 900, 0.8, 0.14);
         tone(140, 45, 0.18, 'square', 0.07);
-      } else if (weaponType === 'Explosive' || weaponType === 'Cannon') {
+      } else if (weaponType === 'Explosive' || weaponType === 'Cannon' || weaponType === 'Bomb') {
         noiseBurst(0.32, 300, 0.6, 0.18);
         tone(110, 32, 0.32, 'sawtooth', 0.12);
       } else if (weaponType === 'Machine Gun' || weaponType === 'LMG') {
