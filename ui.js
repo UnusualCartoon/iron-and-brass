@@ -388,12 +388,24 @@ const UI = (() => {
   }
 
   function openChecklistModal() {
-    renderChecklist();
-    document.getElementById('checklistModal').classList.remove('hidden');
+    try {
+      renderChecklist();
+    } catch (err) {
+      console.error('Checklist render error:', err);
+    }
+    const modal = document.getElementById('checklistModal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.style.display = 'flex';
+    }
   }
 
   function closeChecklistModal() {
-    document.getElementById('checklistModal').classList.add('hidden');
+    const modal = document.getElementById('checklistModal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.style.display = '';
+    }
   }
 
   function checkCollectorRewards() { return; /* Manual claim only */ }
@@ -790,27 +802,45 @@ const UI = (() => {
   }
 
   function openDebug() {
-    const wrap = document.getElementById('debugCardControls');
-    if (wrap) {
-      wrap.innerHTML = '';
-      ['u_minigun', 'u_htank', 'u_bomber', 'u_carrier', 'b_oil', 't_mine', 't_hedgehog', 'h_medkit'].forEach(cid => {
-        const c = GAME_DATA.allById[cid];
-        if (!c) return;
-        const b = document.createElement('button');
-        b.className = 'icon-btn';
-        b.textContent = `+1 ${c.name}`;
-        b.onclick = () => {
-          state.owned[cid] = (state.owned[cid] || 0) + 1;
-          checkCollectorRewards(); save(); renderBarracks(); renderArmory();
-          showToast(`Added +1 ${c.name}`);
-        };
-        wrap.appendChild(b);
-      });
+    try {
+      const wrap = document.getElementById('debugCardControls');
+      if (wrap) {
+        wrap.innerHTML = '';
+        ['u_minigun', 'u_htank', 'u_bomber', 'u_carrier', 'b_oil', 't_mine', 't_hedgehog', 'h_medkit'].forEach(cid => {
+          const c = GAME_DATA.allById[cid];
+          if (!c) return;
+          const b = document.createElement('button');
+          b.className = 'icon-btn';
+          b.textContent = `+1 ${c.name}`;
+          b.onclick = () => {
+            state.owned[cid] = (state.owned[cid] || 0) + 1;
+            if (c.unitClass === 'infantry' && c.defaultWeapon && !state.owned[c.defaultWeapon]) {
+              state.owned[c.defaultWeapon] = 1;
+            }
+            save(); renderBarracks(); renderArmory();
+            showToast(`Added +1 ${c.name}`);
+          };
+          wrap.appendChild(b);
+        });
+      }
+    } catch (err) {
+      console.error('Debug modal populate error:', err);
     }
-    document.getElementById('debugModal').classList.remove('hidden');
+    const modal = document.getElementById('debugModal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.style.display = 'flex';
+    }
   }
 
-  function closeDebug() { document.getElementById('debugModal').classList.add('hidden'); }
+  function closeDebug() {
+    const modal = document.getElementById('debugModal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.style.display = '';
+    }
+  }
+
 
   function bindPillBar(barId, setter, rerender) {
     const bar = document.getElementById(barId);
@@ -886,8 +916,6 @@ const UI = (() => {
         if (versionClicks >= 5) {
           versionClicks = 0;
           openDebug();
-        } else {
-          showToast(`Version v0.10.0 (${5 - versionClicks} more clicks for Debug Menu)`);
         }
       };
     }
