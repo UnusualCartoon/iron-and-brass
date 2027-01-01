@@ -16,7 +16,7 @@
   --legendary: #f5b942;
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 body {
   background: radial-gradient(circle at 20% 0%, #1d2822 0%, var(--bg) 65%);
   color: var(--text);
@@ -130,10 +130,35 @@ body {
 .muted { color: var(--muted); font-size: 13px; }
 .filter-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
-.select-input {
-  background: var(--panel-2); color: var(--text);
-  border: 1px solid var(--border); padding: 8px 11px;
-  border-radius: 7px; font-size: 13px; font-weight: 600;
+/* CUSTOM IN-GAME PILL FILTERS (NO NATIVE SELECT) */
+.pill-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: rgba(10,15,12,0.75);
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.pill-btn {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 6px 11px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.pill-btn:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+.pill-btn.active {
+  background: linear-gradient(180deg, #435733 0%, #2c3a21 100%);
+  color: var(--brass-bright);
+  border-color: var(--brass);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.35);
 }
 
 /* BUTTONS */
@@ -368,65 +393,78 @@ body {
 .pack-art { width: 110px; height: 120px; display: flex; align-items: center; justify-content: center; }
 .pack-shop-card p { font-size: 12px; color: var(--muted); min-height: 32px; }
 
-/* MODALS */
+/* IN-GAME WORKBENCH SHEET (NOT A BROWSER POP-UP) */
 .modal {
   position: fixed; inset: 0; z-index: 100;
-  display: flex; align-items: center; justify-content: center; padding: 16px;
+  display: flex; align-items: center; justify-content: center; padding: 14px;
 }
 .modal.hidden { display: none; }
-.modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.78); backdrop-filter: blur(5px); }
-.modal-box {
+.modal-backdrop { position: absolute; inset: 0; background: rgba(5, 8, 7, 0.82); }
+
+.workbench-sheet {
   position: relative; z-index: 2;
-  background: linear-gradient(180deg, #243029, #141a17);
+  background:
+    linear-gradient(180deg, rgba(44,56,46,0.98) 0%, rgba(20,27,23,0.99) 100%);
   border: 2px solid var(--brass);
-  border-radius: 14px;
-  width: min(820px, 100%);
+  outline: 3px solid rgba(20,27,23,0.9);
+  border-radius: 16px;
+  width: min(860px, 100%);
   max-height: 90vh;
   display: flex; flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 22px 64px rgba(0,0,0,0.8);
+  box-shadow: 0 24px 68px rgba(0,0,0,0.88), inset 0 1px 0 rgba(245,205,112,0.28);
 }
-.modal-head, .modal-foot {
-  padding: 14px 18px;
+.workbench-head, .workbench-foot {
+  padding: 13px 18px;
   display: flex; align-items: center; justify-content: space-between;
-  background: rgba(0,0,0,0.28);
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(212,163,74,0.05),
+    rgba(212,163,74,0.05) 8px,
+    rgba(0,0,0,0.22) 8px,
+    rgba(0,0,0,0.22) 16px
+  );
   border-bottom: 1px solid var(--border);
 }
-.modal-foot { border-bottom: none; border-top: 1px solid var(--border); gap: 10px; justify-content: flex-end; }
-.loadout-body {
+.workbench-foot { border-bottom: none; border-top: 1px solid var(--border); gap: 10px; justify-content: flex-end; }
+.workbench-body {
   padding: 16px; overflow-y: auto;
-  display: grid; grid-template-columns: 220px 1fr; gap: 16px;
+  display: grid; grid-template-columns: 230px 1fr; gap: 16px;
 }
-@media (max-width: 680px) { .loadout-body { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .workbench-body { grid-template-columns: 1fr; } }
+
 .loadout-art {
-  height: 150px; background: radial-gradient(circle, rgba(212,163,74,0.16), transparent 70%);
-  border: 1px solid var(--border); border-radius: 10px;
+  height: 150px; background: radial-gradient(circle, rgba(212,163,74,0.18), rgba(0,0,0,0.3) 75%);
+  border: 1px solid var(--border); border-radius: 12px;
   display: flex; align-items: center; justify-content: center;
   margin-bottom: 10px;
 }
 .stats-table { font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
-.stat-row { display: flex; justify-content: space-between; padding: 5px 9px; background: rgba(0,0,0,0.28); border-radius: 6px; }
+.stat-row {
+  display: flex; justify-content: space-between; padding: 6px 10px;
+  background: rgba(9,13,11,0.55); border: 1px solid rgba(255,255,255,0.05); border-radius: 7px;
+}
 
-/* VISUAL GEAR PICKER */
+/* INTERACTIVE VISUAL GEAR RACK */
 .slot-group {
-  background: rgba(0,0,0,0.24); border: 1px solid var(--border);
-  border-radius: 10px; padding: 10px; margin-bottom: 12px;
+  background: rgba(9,13,11,0.45); border: 1px solid var(--border);
+  border-radius: 12px; padding: 11px; margin-bottom: 12px;
 }
 .slot-label {
   display: flex; justify-content: space-between; align-items: center;
   font-size: 11px; font-weight: 800; color: var(--brass-bright);
-  margin-bottom: 8px; letter-spacing: 0.7px; text-transform: uppercase;
+  margin-bottom: 8px; letter-spacing: 0.8px; text-transform: uppercase;
 }
 .gear-picker-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
   gap: 8px;
 }
 .gear-tile {
-  background: linear-gradient(180deg, #212b25, #141a17);
+  background: linear-gradient(180deg, #222d26, #131916);
   border: 2px solid var(--border);
-  border-radius: 8px;
-  padding: 6px;
+  border-radius: 9px;
+  padding: 7px;
   text-align: center;
   cursor: pointer;
   transition: transform .12s, border-color .12s, box-shadow .12s;
@@ -438,17 +476,17 @@ body {
 .gear-tile.legendary { border-color: var(--legendary); }
 .gear-tile.equipped {
   border-color: var(--brass-bright) !important;
-  box-shadow: 0 0 12px rgba(245,205,112,0.5);
-  background: linear-gradient(180deg, #32402b, #1d261b);
+  box-shadow: 0 0 12px rgba(245,205,112,0.45);
+  background: linear-gradient(180deg, #35442b, #1c2519);
 }
 .gear-tile .gt-art { height: 42px; display: flex; align-items: center; justify-content: center; margin-bottom: 3px; }
 .gear-tile .gt-name { font-size: 10px; font-weight: 800; line-height: 1.2; color: var(--text); }
 .gear-tile .gt-stat { font-size: 9px; color: var(--brass-bright); margin-top: 2px; font-weight: 700; }
 
 .info-desc-box {
-  background: rgba(0,0,0,0.28);
+  background: rgba(9,13,11,0.45);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 14px;
   font-size: 13px;
   line-height: 1.55;

@@ -132,16 +132,14 @@
         <div class="section-head">
           <div>
             <h2>BATTLE DECK (<span id="deckCount">0</span>/6)</h2>
-            <p class="muted">Click any card to inspect stats, upgrade it with duplicates + Coins, equip visual gear, or swap it in/out of your deck.</p>
+            <p class="muted">Tap any card to open the field workbench — swap gear visually, upgrade with duplicates + Coins, or add/remove from your deck.</p>
           </div>
-          <div class="filter-row">
-            <select id="barracksFilter" class="select-input">
-              <option value="all">All Deployables</option>
-              <option value="Unit">Units &amp; Vehicles</option>
-              <option value="Building">Buildings</option>
-              <option value="Manual">Manual Strikes</option>
-              <option value="Heal">Heals &amp; Repairs</option>
-            </select>
+          <div class="pill-filter-bar" id="barracksFilterBar">
+            <button class="pill-btn active" data-filter="all">All</button>
+            <button class="pill-btn" data-filter="Unit">Units</button>
+            <button class="pill-btn" data-filter="Building">Buildings</button>
+            <button class="pill-btn" data-filter="Manual">Strikes</button>
+            <button class="pill-btn" data-filter="Heal">Heals</button>
           </div>
         </div>
 
@@ -204,20 +202,20 @@
         <div class="section-head">
           <div>
             <h2>ARMORY &amp; SCRAP</h2>
-            <p class="muted">Browse every unlocked weapon, armor piece, vehicle part, heal, building, and item. Spend Scrap Metal to forge a random weapon/part crate.</p>
+            <p class="muted">Browse every unlocked weapon, armor piece, vehicle part, heal, building, and item. Spend Scrap Metal to forge a random part.</p>
           </div>
           <div class="filter-row">
             <button class="btn-accent" id="craftBtn" onclick="UI.craftWithScrap()">FORGE PART (10 Scrap)</button>
-            <select id="armoryFilter" class="select-input">
-              <option value="all">All Types</option>
-              <option value="Weapon">Weapons</option>
-              <option value="Armor">Armor</option>
-              <option value="Vehicle Part">Vehicle Parts</option>
-              <option value="Heal">Heals &amp; Repairs</option>
-              <option value="Building">Buildings</option>
-              <option value="Manual">Manual Strikes</option>
-              <option value="Item">Items</option>
-            </select>
+            <div class="pill-filter-bar" id="armoryFilterBar">
+              <button class="pill-btn active" data-filter="all">All</button>
+              <button class="pill-btn" data-filter="Weapon">Weapons</button>
+              <button class="pill-btn" data-filter="Armor">Armor</button>
+              <button class="pill-btn" data-filter="Vehicle Part">Parts</button>
+              <button class="pill-btn" data-filter="Heal">Heals</button>
+              <button class="pill-btn" data-filter="Building">Buildings</button>
+              <button class="pill-btn" data-filter="Manual">Strikes</button>
+              <button class="pill-btn" data-filter="Item">Items</button>
+            </div>
           </div>
         </div>
         <div class="card-grid" id="armoryGrid"></div>
@@ -225,26 +223,26 @@
     </main>
   </div>
 
-  <!-- UNIFIED CARD INSPECT / LOADOUT / UPGRADE MODAL -->
+  <!-- IN-GAME WORKBENCH MODAL (NO NATIVE SELECT DROPDOWNS) -->
   <div id="loadoutModal" class="modal hidden">
     <div class="modal-backdrop" onclick="UI.closeLoadout()"></div>
-    <div class="modal-box">
-      <div class="modal-head">
+    <div class="workbench-sheet">
+      <div class="workbench-head">
         <div>
           <h2 id="loadoutTitle">CARD DETAILS</h2>
           <div id="loadoutMeta" class="muted"></div>
         </div>
         <button class="icon-btn" onclick="UI.closeLoadout()">✕</button>
       </div>
-      <div class="loadout-body">
-        <div class="loadout-preview">
+      <div class="workbench-body">
+        <div class="workbench-left">
           <div id="loadoutArt" class="loadout-art"></div>
           <div id="loadoutStats" class="stats-table"></div>
           <button id="upgradeCardBtn" class="btn-primary upgrade-full-btn" onclick="UI.upgradeCurrentCard()">UPGRADE</button>
         </div>
-        <div class="loadout-slots" id="loadoutSlots"></div>
+        <div class="workbench-right" id="loadoutSlots"></div>
       </div>
-      <div class="modal-foot">
+      <div class="workbench-foot">
         <button id="toggleDeckBtn" class="btn-accent" onclick="UI.toggleDeckCurrent()">ADD TO DECK</button>
         <button class="btn-primary" onclick="UI.closeLoadout()">DONE</button>
       </div>

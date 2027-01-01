@@ -1,4 +1,4 @@
-// ui.js — State, Save/Load, Visual Gear Picker, Unified Card Modal (Units + Heals + Buildings + Manuals)
+// ui.js — State, Save/Load, Custom Pill Filters & Visual Gear Workbench (Zero Native <select> Pop-ups)
 const UI = (() => {
   const DEFAULT_STATE = {
     coins: 600,
@@ -16,10 +16,12 @@ const UI = (() => {
     }
   };
 
-  let state = JSON.parse(localStorage.getItem('ib_save_v5') || 'null') || DEFAULT_STATE;
+  let state = JSON.parse(localStorage.getItem('ib_save_v6') || 'null') || DEFAULT_STATE;
   if (!state.levels) state.levels = {};
   let currentCardId = null;
   let currentPackCards = [];
+  let barracksFilter = 'all';
+  let armoryFilter = 'all';
   let toastTimer = null;
 
   function showToast(msg) {
@@ -32,7 +34,7 @@ const UI = (() => {
   }
 
   function save() {
-    localStorage.setItem('ib_save_v5', JSON.stringify(state));
+    localStorage.setItem('ib_save_v6', JSON.stringify(state));
     updateTopBar();
   }
 
@@ -130,11 +132,10 @@ const UI = (() => {
       }));
     });
 
-    const filter = document.getElementById('barracksFilter').value;
     const grid = document.getElementById('barracksGrid');
     grid.innerHTML = '';
     const deployables = [...GAME_DATA.units, ...GAME_DATA.buildings, ...GAME_DATA.manuals, ...GAME_DATA.heals]
-      .filter(c => state.owned[c.id] && (filter === 'all' || c.type === filter));
+      .filter(c => state.owned[c.id] && (barracksFilter === 'all' || c.type === barracksFilter));
     deployables.forEach(card => {
       grid.appendChild(renderCardEl(card, {
         onClick: () => openCardModal(card.id)
@@ -143,13 +144,12 @@ const UI = (() => {
   }
 
   function renderArmory() {
-    const filter = document.getElementById('armoryFilter').value;
     const grid = document.getElementById('armoryGrid');
     grid.innerHTML = '';
     Object.keys(state.owned).forEach(cid => {
       const card = GAME_DATA.allById[cid];
       if (!card || card.type === 'Unit') return;
-      if (filter !== 'all' && card.type !== filter) return;
+      if (armoryFilter !== 'all' && card.type !== armoryFilter) return;
       grid.appendChild(renderCardEl(card, {
         hideDeck: true,
         onClick: ['Heal', 'Building', 'Manual'].includes(card.type) ? () => openCardModal(card.id) : null
@@ -157,7 +157,6 @@ const UI = (() => {
     });
   }
 
-  // Unified modal for ALL deployable cards (Units with visual gear picker + Heals/Buildings/Manuals)
   function openCardModal(cardId) {
     currentCardId = cardId;
     const card = GAME_DATA.allById[cardId];
@@ -210,6 +209,7 @@ const UI = (() => {
           noneTile.innerHTML = `<div class="gt-art" style="color:var(--muted);font-size:18px;">—</div><div class="gt-name">Empty</div><div class="gt-stat">Unequip</div>`;
           noneTile.onclick = () => {
             state.loadouts[cardId][slot] = '';
+            Sound.click();
             save(); openCardModal(cardId); renderBarracks();
           };
           picker.appendChild(noneTile);
@@ -439,6 +439,20 @@ const UI = (() => {
     showToast(`Forged: ${pick.name} (${pick.rarity.toUpperCase()})!`);
   }
 
+  function bindPillBar(barId, setter, rerender) {
+    const bar = document.getElementById(barId);
+    if (!bar) return;
+    bar.querySelectorAll('.pill-btn').forEach(btn => {
+      btn.onclick = () => {
+        Sound.click();
+        bar.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        setter(btn.dataset.filter);
+        rerender();
+      };
+    });
+  }
+
   function init() {
     document.getElementById('artPackStandard').innerHTML = Sprites.packSVG('standard');
     document.getElementById('artPackTactical').innerHTML = Sprites.packSVG('tactical');
@@ -457,8 +471,9 @@ const UI = (() => {
       };
     });
 
-    document.getElementById('barracksFilter').onchange = renderBarracks;
-    document.getElementById('armoryFilter').onchange = renderArmory;
+    bindPillBar('barracksFilterBar', v => { barracksFilter = v; }, renderBarracks);
+    bindPillBar('armoryFilterBar', v => { armoryFilter = v; }, renderArmory);
+
     document.getElementById('muteBtn').onclick = (e) => {
       const m = Sound.toggleMute();
       e.target.textContent = m ? 'SFX: OFF' : 'SFX: ON';
