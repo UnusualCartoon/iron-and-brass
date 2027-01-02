@@ -65,6 +65,7 @@ const Sprites = (() => {
   }
 
   function unitSVG(card) {
+    if (ITEMS[card.id]) return wrap(ITEMS[card.id].split('|').map(shape).join(''), '0 0 122 58');
     const c = rColor[card.rarity] || '#ccc';
     if (card.moveType === 'water') {
       if (card.id === 'u_sub') {
@@ -139,6 +140,13 @@ const Sprites = (() => {
   }
 
   const ITEMS = {
+    th_frag:'g c 60 34 18|d r 53 10 14 9|l m M66 12q16 2 12 24|b c 50 12 4|d m M44 34h32M60 18v32',
+    th_molotov:'g p 48,26 55,20 55,12 67,12 67,20 74,26 74,52 48,52|n r 55 6 12 8|r p 61,8 52,2 58,3 60,0 66,4 72,1 68,10|h r 50 32 22 11',
+    th_stick:'w r 18 26 60 9|d r 74 17 30 27|s r 79 20 5 21|s r 12 24 8 13',
+    th_flash:'s r 46 16 30 38|d r 50 8 22 8|l m M72 10q14 4 10 26|b c 44 10 4|d c 54 28 3|d c 68 28 3|d c 54 42 3|d c 68 42 3|h r 46 33 30 4',
+    u_bomber:'d p 108,29 40,2 30,6 46,16 28,22 44,29 28,36 46,42 30,52 40,56|s p 104,29 70,20 58,29 70,38|l p 92,29 80,25 80,33',
+    u_drone:'d m M30 14L92 44M30 44L92 14|s c 61 29 13|b c 61 29 5|l m M16 14h28M78 14h28M16 44h28M78 44h28|d c 30 14 4|d c 92 14 4|d c 30 44 4|d c 92 44 4',
+    u_kamikaze:'n p 92,29 24,4 38,29 24,54|r p 90,22 108,29 90,36|s r 30 25 60 8|d r 20 20 5 18',
     h_band:'h c 48 32 20|n c 48 32 8|h p 48,48 94,44 98,54 48,52|r r 78 42 9 9|d m M34 22q10-10 24-4',
     h_medkit:'d m M48 16v-8h26v8|r r 28 16 66 38|d r 28 27 66 4|h r 54 24 14 24|h r 47 30 28 12',
     h_stim:'l m M14 29h16|h r 30 22 56 14|g r 44 24 30 10|d r 86 19 6 20|s r 92 26 14 6|d r 106 20 5 18|h r 40 42 44 9|r r 48 43 24 7|l m M26 46h14',

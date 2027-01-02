@@ -157,14 +157,26 @@ const UI = (() => {
   }
 
   function getCardLevel(cardId) { return state.levels[cardId] || 1; }
+  function isGear(c) { return ['Weapon', 'Armor', 'Vehicle Part', 'Throwable'].includes(c?.type); }
+  // Each gear level adds 6% to that item's bonuses
+  function leveled(item) {
+    if (!item) return item;
+    const g = 1 + (getCardLevel(item.id) - 1) * 0.06, out = { ...item };
+    (item.type === 'Weapon' ? ['dmg'] : ['dmg', 'hp', 'def', 'range', 'speed']).forEach(k => { if (out[k] > 0) out[k] = Math.round(out[k] * g); });
+    return out;
+  }
+
   function getUpgradeReq(cardId) {
     const lvl = getCardLevel(cardId);
-    return { copies: lvl + 1, coins: lvl * 100 };
+    const card = GAME_DATA.allById[cardId];
+    const price = { common: 1, rare: 1.5, epic: 2, legendary: 3 }[card.rarity] || 1;
+    if (isGear(card)) return { copies: 1, coins: lvl >= 5 ? Infinity : [30, 60, 100, 160][lvl - 1] * price };
+    return { copies: lvl + 1, coins: lvl * 100 * price };
   }
 
   function canUpgrade(cardId) {
     const card = GAME_DATA.allById[cardId];
-    if (!card || card.type === 'Item' || card.type === 'Weapon' || card.type === 'Armor' || card.type === 'Vehicle Part') return false;
+    if (!card || card.type === 'Item') return false;
     const req = getUpgradeReq(cardId);
     return (state.owned[cardId] || 0) >= req.copies && state.coins >= req.coins;
   }
@@ -179,6 +191,7 @@ const UI = (() => {
     const u = GAME_DATA.allById[unitId];
     if (!u || u.unitClass !== 'infantry') return;
     const lo = state.loadouts[unitId] || (state.loadouts[unitId] = {});
+    state.owned.th_frag = state.owned.th_frag || 1;
     if (!lo.weapon && state.owned[unitId]) { lo.weapon = u.defaultWeapon; state.owned[u.defaultWeapon] = state.owned[u.defaultWeapon] || 1; }
     Object.entries({ helmet: 'a_h1', vest: 'a_v1', boots: 'a_b1' }).forEach(([slot, id]) => {
       state.owned[id] = state.owned[id] || 1;
@@ -204,7 +217,7 @@ const UI = (() => {
     let weaponType = u.unitClass === 'vehicle' ? 'Cannon' : 'Rifle';
 
     Object.values(lo).forEach(partId => {
-      const p = GAME_DATA.allById[partId];
+      const p = leveled(GAME_DATA.allById[partId]);
       if (!p) return;
       if (p.type === 'Weapon') {
         dmg = p.dmg;
@@ -266,7 +279,7 @@ const UI = (() => {
     div.className = `game-card ${card.rarity} ${inDeck && !opts.hideDeck ? 'in-deck' : ''}`;
     const qty = state.owned[card.id] || 0;
     const isNew = !state.seenCards[card.id];
-    const upgradable = canUpgrade(card.id);
+    const upgradable = !isGear(card) && canUpgrade(card.id);
 
     const statsHtml = card.type === 'Weapon'
       ? `<span>DMG ${card.dmg}</span><span>RNG ${card.range}</span>`
@@ -366,7 +379,7 @@ const UI = (() => {
       .forEach(card => {
         grid.appendChild(renderCardEl(card, {
           hideDeck: true,
-          onClick: ['Heal', 'Building', 'Trap', 'Manual'].includes(card.type) ? () => openCardModal(card.id) : null
+          onClick: isGear(card) || ['Heal', 'Building', 'Trap', 'Manual'].includes(card.type) ? () => openCardModal(card.id) : null
         }));
       });
 
@@ -525,6 +538,7 @@ const UI = (() => {
 
     const slotsEl = document.getElementById('loadoutSlots');
     slotsEl.innerHTML = '';
+    document.getElementById('toggleDeckBtn').hidden = isGear(card);
 
     if (card.type === 'Unit') {
       fillGear(cardId);
@@ -535,9 +549,10 @@ const UI = (() => {
       if (cardId === 'u_grenadier') {
         const row = document.createElement('div');
         row.className = 'pill-filter-bar';
-        [['frag', 'Frag grenade: hurts infantry'], ['flash', 'Flashbang: 2s stun']].forEach(([id, text]) => {
+        GAME_DATA.throwables.filter(t => state.owned[t.id] > 0).forEach(({ id, name }) => {
+          const text = `${name} Lv.${getCardLevel(id)}`;
           const btn = document.createElement('button');
-          btn.className = 'pill-btn' + (getThrowable() === id ? ' active' : '');
+          btn.className = 'pill-btn' + (getThrowable().id === id ? ' active' : '');
           btn.textContent = text;
           btn.onclick = () => { state.loadouts.u_grenadier.throwable = id; save(); openCardModal(cardId); };
           row.appendChild(btn);
@@ -637,7 +652,12 @@ const UI = (() => {
     const mult = 1 + (lvl - 1) * 0.12;
     const nextMult = 1 + lvl * 0.12;
     const el = document.getElementById('loadoutStats');
-    if (card.type === 'Unit') {
+    if (isGear(card)) {
+      const g = n => 1 + (n - 1) * 0.06;
+      const rows = ['dmg', 'hp', 'def', 'range', 'speed'].filter(k => card[k] > 0 && (card.type !== 'Weapon' || k === 'dmg'))
+        .map(k => `<div class="stat-row"><span>${k.toUpperCase()}</span><strong>${Math.round(card[k] * g(lvl))}${lvl < 5 ? ' → ' + Math.round(card[k] * g(lvl + 1)) : ''}</strong></div>`);
+      el.innerHTML = `<div class="stat-row"><span>LEVEL</span><strong>${lvl} / 5</strong></div>` + rows.join('') + (card.desc ? `<p class="muted">${card.desc}</p>` : '');
+    } else if (card.type === 'Unit') {
       const s = computeUnitStats(currentCardId);
       const nextHp = Math.round(s.hp * (nextMult / mult));
       const nextDmg = Math.round(s.dmg * (nextMult / mult));
@@ -677,7 +697,7 @@ const UI = (() => {
     if (!btn || !currentCardId) return;
     const req = getUpgradeReq(currentCardId);
     const qty = state.owned[currentCardId] || 0;
-    btn.textContent = `UPGRADE (${qty}/${req.copies} copies, ${req.coins}¢)`;
+    btn.textContent = req.coins === Infinity ? 'MAX LEVEL' : isGear(GAME_DATA.allById[currentCardId]) ? `UPGRADE (${req.coins}¢)` : `UPGRADE (${qty}/${req.copies} copies, ${req.coins}¢)`;
     btn.disabled = !canUpgrade(currentCardId);
   }
 
@@ -764,7 +784,7 @@ const UI = (() => {
     state.bestArena = Math.max(state.bestArena || 0, before);
     state.trophies = Math.max(0, (state.trophies || 0) + (win ? 30 : -15));
     const after = GAME_DATA.arenaFor(state.trophies);
-    let coins = win ? 160 + before * 60 : 45;
+    let coins = win ? 160 + Math.round(state.trophies * 0.35) : 45;
     let lines = `<div><strong>${win ? '+30' : '-15'}</strong> Trophies</div>`;
     if (after > state.bestArena) {
       coins += 400 * after;
@@ -885,7 +905,7 @@ const UI = (() => {
     setBoost();
     if (state.scrap < 10) { showToast('Need 10 Scrap Metal (destroy enemy vehicles in Arena!).'); return; }
     state.scrap -= 10;
-    const pool = [...GAME_DATA.weapons, ...GAME_DATA.vehicleParts, ...GAME_DATA.armor];
+    const pool = [...GAME_DATA.weapons, ...GAME_DATA.vehicleParts, ...GAME_DATA.armor, ...GAME_DATA.throwables];
     const pick = GAME_DATA.pickWeightedCard(pool);
     state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
         if (pick.unitClass === 'infantry' && pick.defaultWeapon && !state.owned[pick.defaultWeapon]) {
@@ -936,9 +956,14 @@ const UI = (() => {
   }
 
   function setBoost() {
+    GAME_DATA.luck = Math.min(1, (state.trophies || 0) / 1000);
     GAME_DATA.boosted = new Set(GAME_DATA.units.filter(c => !state.owned[c.id] && c.onlyWeapons?.some(w => state.owned[w] > 0)).map(c => c.id));
   }
-  function getThrowable() { return state.loadouts.u_grenadier?.throwable || 'frag'; }
+  function getThrowable() {
+    const id = state.loadouts.u_grenadier?.throwable;
+    const t = GAME_DATA.allById[id && state.owned[id] > 0 ? id : 'th_frag'], lvl = getCardLevel(t.id);
+    return { ...t, dmg: t.dmg * (1 + (lvl - 1) * 0.06), stun: 2 + (lvl - 1) * 0.2 };
+  }
 
   function buildDebugTools() {
     const body = document.querySelector('#debugModal .workbench-body');

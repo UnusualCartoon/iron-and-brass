@@ -254,7 +254,8 @@ GAME_DATA.rarityWeight = function(card) {
   const baseW = card.rarity === 'legendary' ? 6 : card.rarity === 'epic' ? 18 : card.rarity === 'rare' ? 38 : 75;
   const highDmgPenalty = (card.dmg || card.baseDmg || 0) >= 95 ? 0.75 : 1.0;
   const specialPenalty = GAME_DATA.boosted?.has(card.id) ? 3 : 1.0;
-  return Math.max(2, Math.round(baseW * highDmgPenalty * specialPenalty));
+  const luck = card.rarity === 'common' ? 1 : 1 + 0.15 * (GAME_DATA.luck || 0);
+  return Math.max(2, Math.round(baseW * highDmgPenalty * specialPenalty * luck));
 };
 
 GAME_DATA.pickWeightedCard = function(pool) {
@@ -270,7 +271,7 @@ GAME_DATA.pickWeightedCard = function(pool) {
 
 // ---- Pack odds (percent per card) ----
 GAME_DATA.cardGroup = c => c.type === 'Unit' ? (c.unitClass === 'infantry' ? 'Infantry' : 'Vehicles')
-  : ({ Weapon: 'Weapons', Armor: 'Armor', 'Vehicle Part': 'Vehicle parts', Heal: 'Heals', Building: 'Buildings', Manual: 'Strikes', Trap: 'Traps' })[c.type] || c.type;
+  : ({ Weapon: 'Weapons', Armor: 'Armor', 'Vehicle Part': 'Vehicle parts', Heal: 'Heals', Building: 'Buildings', Manual: 'Strikes', Trap: 'Traps', Throwable: 'Throwables' })[c.type] || c.type;
 
 // Fits card weights so both the rarity and the card type percentages come out as set
 GAME_DATA.distribution = function(pool, rarity, types) {
@@ -291,12 +292,16 @@ GAME_DATA.distribution = function(pool, rarity, types) {
 
 // One distribution per card in the pack
 GAME_DATA.packSlots = function(tier) {
-  const G = GAME_DATA, R = (common, rare, epic, legendary) => ({ common, rare, epic, legendary });
-  const all = [...G.weapons, ...G.armor, ...G.vehicleParts, ...G.heals, ...G.manuals, ...G.buildings, ...G.traps, ...G.units];
+  const G = GAME_DATA, R = (common, rare, epic, legendary) => {
+    // Trophy luck: up to 15% of the common share moves to better rarities
+    const moved = common * 0.15 * (G.luck || 0), up = 1 + moved / (rare + epic + legendary);
+    return { common: common - moved, rare: rare * up, epic: epic * up, legendary: legendary * up };
+  };
+  const all = [...G.weapons, ...G.armor, ...G.vehicleParts, ...G.heals, ...G.manuals, ...G.buildings, ...G.traps, ...G.units, ...G.throwables];
   if (tier === 'standard') return Array(5).fill(G.distribution(all, R(82.5, 14.5, 3, 0),
-    { Weapons: 50, Armor: 15, 'Vehicle parts': 12, Infantry: 10, Vehicles: 3, Heals: 4, Buildings: 6 }));
+    { Weapons: 50, Armor: 12, Throwables: 3, 'Vehicle parts': 12, Infantry: 10, Vehicles: 3, Heals: 4, Buildings: 6 }));
   if (tier === 'tactical') return Array(5).fill(G.distribution(all, R(60.7, 30, 8, 1.3),
-    { Infantry: 28, Vehicles: 12, Weapons: 16, Armor: 7, 'Vehicle parts': 5, Heals: 12, Traps: 9, Buildings: 7, Strikes: 4 }));
+    { Infantry: 28, Vehicles: 12, Weapons: 12, Throwables: 4, Armor: 7, 'Vehicle parts': 5, Heals: 12, Traps: 9, Buildings: 7, Strikes: 4 }));
   if (tier === 'elite') return Array(5).fill(G.distribution(G.packPools.elite, R(13, 61.9, 22.1, 3)));
   const v = R(65.3, 25.5, 8, 1.2);
   const troop = G.distribution(G.units, v), filler = G.distribution(all, v);
@@ -319,3 +324,13 @@ GAME_DATA.arenas = [
   { name: 'Warlord’s Front', at: 720, level: 7, regen: 1.55, rarities: ['rare', 'epic', 'legendary'] }
 ];
 GAME_DATA.arenaFor = trophies => GAME_DATA.arenas.filter(a => (trophies || 0) >= a.at).length - 1;
+
+// ---- Throwables (Grenadier gear) ----
+GAME_DATA.throwables = [
+  { id: 'th_frag', name: 'Frag Grenade', rarity: 'common', kind: 'frag', dmg: 70, radius: 60, range: 140, desc: 'Wide blast. Strong against infantry, weak against vehicles and buildings.' },
+  { id: 'th_molotov', name: 'Molotov', rarity: 'rare', kind: 'molotov', dmg: 24, radius: 50, range: 130, desc: 'Leaves fire for 4 seconds that burns ground troops.' },
+  { id: 'th_stick', name: 'Stick Grenade', rarity: 'rare', kind: 'stick', dmg: 105, radius: 44, range: 180, desc: 'Thrown farther and hits harder, with a smaller blast.' },
+  { id: 'th_flash', name: 'Flashbang', rarity: 'epic', kind: 'flash', dmg: 0, radius: 65, range: 140, desc: 'Stuns troops. Each level adds 0.2 seconds.' }
+];
+GAME_DATA.throwables.forEach(t => { t.type = 'Throwable'; GAME_DATA.allById[t.id] = t; });
+GAME_DATA.packPools.elite.push(...GAME_DATA.throwables.filter(t => t.rarity !== 'common'));

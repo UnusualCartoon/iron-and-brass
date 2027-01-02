@@ -283,7 +283,7 @@ const Engine = (() => {
         isJet: card.id === 'u_jet',
         isWarship: card.id === 'u_warship',
         kamikaze: !!card.kamikaze,
-        throwType: card.id === 'u_grenadier' ? (team === 'player' ? UI.getThrowable() : arena.level >= 3 ? 'frag' : null) : null,
+        throwType: card.id === 'u_grenadier' ? (team === 'player' ? UI.getThrowable() : arena.level >= 3 ? GAME_DATA.allById.th_frag : null) : null,
         throwCd: 2, throwMult: team === 'player' ? 1 + (UI.getCardLevel(card.id) - 1) * 0.12 : scale,
         x: x + (i - (n - 1) / 2) * 18, y,
         hp: stats.hp, maxHp: stats.hp, dmg: stats.dmg, rof: stats.rof,
@@ -624,10 +624,10 @@ const Engine = (() => {
       }
       if (u.throwType && target) {
         u.throwCd -= dt;
-        if (u.throwCd <= 0 && dist <= 140) {
+        if (u.throwCd <= 0 && dist <= u.throwType.range) {
           u.throwCd = 6;
-          bombs.push({ x: target.x, y: target.y, timer: 0.6, maxTimer: 0.6, team: u.team, kind: u.throwType,
-            dmg: Math.round(70 * u.throwMult), splash: u.throwType === 'flash' ? 65 : 60 });
+          bombs.push({ x: target.x, y: target.y, timer: 0.6, maxTimer: 0.6, team: u.team, kind: u.throwType.kind, stun: u.throwType.stun || 2,
+            dmg: Math.round(u.throwType.dmg * u.throwMult), splash: u.throwType.radius });
         }
       }
       if (target && dist <= u.range && u.dmg > 0) {
@@ -677,14 +677,19 @@ const Engine = (() => {
 
     bombs = bombs.filter(bm => {
       bm.timer -= dt;
+      if (bm.kind === 'fire') {
+        entities.forEach(o => { if (o.team !== bm.team && o.hp > 0 && o.moveType !== 'air' && !o.isTrap && Math.hypot(o.x - bm.x, o.y - bm.y) <= bm.splash) o.hp -= bm.dmg * dt * (o.unitClass === 'infantry' ? (trenchAt(o) ? 0.75 : 1) : 0.4); });
+        return bm.timer > 0;
+      }
+      if (bm.kind === 'molotov' && bm.timer <= 0) { Sound.shot('Explosive'); bm.kind = 'fire'; bm.timer = 4; return true; }
       if (bm.timer <= 0) {
         Sound.shot('Explosive');
         fx.push({ x: bm.x, y: bm.y, r: bm.splash, maxR: bm.splash, life: 0.42, color: bm.kind === 'flash' ? '#ffffff' : '#ff7043', fill: true });
         if (bm.kind === 'flash') {
-          entities.forEach(o => { if (o.team !== bm.team && !o.isBuilding && !o.isTrap && Math.hypot(o.x - bm.x, o.y - bm.y) <= bm.splash) o.stun = 2; });
+          entities.forEach(o => { if (o.team !== bm.team && !o.isBuilding && !o.isTrap && Math.hypot(o.x - bm.x, o.y - bm.y) <= bm.splash) o.stun = bm.stun; });
           return false;
         }
-        if (bm.kind === 'frag') {
+        if (bm.kind === 'frag' || bm.kind === 'stick') {
           entities.forEach(o => { if (o.team !== bm.team && o.hp > 0 && o.moveType !== 'air' && Math.hypot(o.x - bm.x, o.y - bm.y) <= bm.splash) applyDamage(o, bm.dmg * (o.unitClass === 'infantry' ? 1.5 : 0.4), { isExplosive: true }); });
           return false;
         }
@@ -963,6 +968,28 @@ const Engine = (() => {
       drawTrapUnique(u);
     } else if (u.isBuilding) {
       drawBuildingUnique(u, teamFill);
+    } else if (u.cardId === 'u_bomber') {
+      // B-2 flying wing with a sawtooth trailing edge
+      ctx.fillStyle = '#343a42'; ctx.strokeStyle = '#0c0e12'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      [[17, 0], [-6, 31], [-11, 27], [-5, 18], [-12, 11], [-6, 5], [-13, 0], [-6, -5], [-12, -11], [-5, -18], [-11, -27], [-6, -31]].forEach(([x, y]) => ctx.lineTo(x, y));
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = teamFill; ctx.beginPath(); ctx.ellipse(5, 0, 6, 3.5, 0, 0, 7); ctx.fill();
+    } else if (u.cardId === 'u_drone') {
+      // Quadcopter with spinning rotors
+      ctx.strokeStyle = '#1b2024'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-9, -9); ctx.lineTo(9, 9); ctx.moveTo(-9, 9); ctx.lineTo(9, -9); ctx.stroke();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#dce6e0';
+      [[-9, -9], [9, 9], [-9, 9], [9, -9]].forEach(([x, y]) => {
+        ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 7); ctx.moveTo(x - Math.cos(animTime * 25) * 5, y - Math.sin(animTime * 25) * 5); ctx.lineTo(x + Math.cos(animTime * 25) * 5, y + Math.sin(animTime * 25) * 5); ctx.stroke();
+      });
+      ctx.fillStyle = teamFill; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill();
+    } else if (u.cardId === 'u_kamikaze') {
+      // Small delta wing with a red warhead
+      ctx.fillStyle = '#8a8f7a'; ctx.strokeStyle = '#1b1d16'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-10, 13); ctx.lineTo(-7, 0); ctx.lineTo(-10, -13); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e0524d'; ctx.beginPath(); ctx.ellipse(9, 0, 6, 3.5, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = teamFill; ctx.fillRect(-5, -2.5, 6, 5);
     } else if (u.moveType === 'air') {
       if (u.isHeli) {
         // Helicopter: tail boom + angled tail rotor + teardrop fuselage + spinning main rotor blades
@@ -1114,6 +1141,14 @@ const Engine = (() => {
     });
 
     bombs.forEach(bm => {
+      if (bm.kind === 'fire') {
+        for (let i = 0; i < 14; i++) {
+          const a = i * 2.4, r = bm.splash * Math.sqrt((i + 0.5) / 14);
+          ctx.fillStyle = i % 2 ? 'rgba(255,190,50,0.7)' : 'rgba(240,80,30,0.65)';
+          ctx.beginPath(); ctx.arc(bm.x + Math.cos(a) * r, bm.y + Math.sin(a) * r, 7 + Math.sin(animTime * 12 + i) * 2.5, 0, 7); ctx.fill();
+        }
+        return;
+      }
       const pct = bm.timer / bm.maxTimer;
       ctx.strokeStyle = 'rgba(255,90,60,0.65)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(bm.x, bm.y, bm.splash * (1 - pct * 0.4), 0, Math.PI * 2); ctx.stroke();
