@@ -13,6 +13,7 @@ const Engine = (() => {
   let towers = [];
   let aiTimer = 2.4;
   let aiLevel = 1;
+  let arena = null, aiEnergy = 5, aiNext = null;
   let keyMap = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' };
 
   const WATER_LEFT_X = 76;
@@ -73,15 +74,17 @@ const Engine = (() => {
     ];
   }
 
-  function start(playerDeckIds, avgPlayerLevel = 1) {
+  function start(playerDeckIds, avgPlayerLevel = 1, arenaIdx = 0) {
+    arena = GAME_DATA.arenas[arenaIdx];
+    aiEnergy = 5;
     deckIds = [...playerDeckIds];
-    aiLevel = Math.max(1, Math.round(avgPlayerLevel));
+    aiLevel = Math.max(arena.level, Math.round(avgPlayerLevel));
     const shuffled = [...deckIds].sort(() => Math.random() - 0.5);
     hand = shuffled.slice(0, 4);
     queue = shuffled.slice(4);
     selectedHandIdx = -1;
     energy = 5; timer = 180;
-    aiTimer = Math.max(2.6, 4.8 - (aiLevel - 1) * 0.25);
+    aiTimer = 2; aiNext = null;
     entities = []; bullets = []; bombs = []; fx = [];
     resetTowers();
     running = true;
@@ -242,6 +245,15 @@ const Engine = (() => {
       weaponType: card.unitClass === 'vehicle' ? 'Cannon' : 'Rifle',
       isExplosive: !!card.isExplosive
     };
+    if (team === 'enemy' && card.unitClass === 'infantry') {
+      const guns = GAME_DATA.weapons.filter(w => arena.rarities.includes(w.rarity) &&
+        w.weaponType === GAME_DATA.allById[card.defaultWeapon]?.weaponType);
+      const gun = guns[Math.floor(Math.random() * guns.length)] || GAME_DATA.allById[card.defaultWeapon];
+      if (gun) Object.assign(stats, {
+        dmg: Math.round(gun.dmg * scale), rof: gun.rof, range: gun.range, splash: gun.splash || card.splash || 0,
+        weaponType: gun.weaponType, weaponId: gun.id, isExplosive: !!gun.isExplosive || !!card.isExplosive
+      });
+    }
     const n = card.count || 1;
     for (let i = 0; i < n; i++) {
       entities.push({
@@ -441,6 +453,44 @@ const Engine = (() => {
     clampToLand(u);
   }
 
+  function aiTurn() {
+    aiTimer = 0.8;
+    const ok = c => arena.rarities.includes(c.rarity);
+    const rand = list => list[Math.floor(Math.random() * list.length)];
+    const foes = entities.filter(u => u.team === 'player' && u.hp > 0 && !u.isBuilding && !u.isTrap && !u.isHQ && !u.isSniper);
+    // The most advanced attacker on the enemy half decides where to defend
+    const threat = foes.filter(u => u.y < RIVER_BOT + 30).sort((a, b) => a.y - b.y)[0];
+
+    // From arena 3 on, drop a strike on bunched-up troops
+    if (arena.level >= 3) {
+      const strikes = GAME_DATA.manuals.filter(c => ok(c) && c.cost <= aiEnergy);
+      const target = foes.find(f => foes.filter(o => Math.hypot(o.x - f.x, o.y - f.y) < 60).length >= 3);
+      if (target && strikes.length) {
+        const s = rand(strikes);
+        aiEnergy -= s.cost;
+        fireManualStrike(s, 'enemy', target.x, target.y);
+        return;
+      }
+    }
+
+    if (!aiNext) {
+      let pool = GAME_DATA.units.filter(ok);
+      // Answer tanks with explosives or armour
+      if (threat && threat.unitClass === 'vehicle') {
+        const counters = pool.filter(c => c.unitClass === 'vehicle' || c.isExplosive || c.splash);
+        if (counters.length) pool = counters;
+      }
+      aiNext = rand(pool);
+    }
+    // Save up for a bigger push unless under attack
+    if (aiEnergy < aiNext.cost || (!threat && aiEnergy < Math.min(8, aiNext.cost + 3))) return;
+    const left = threat ? threat.x < W / 2 : Math.random() < 0.5;
+    const x = aiNext.moveType === 'water' ? (left ? 38 : W - 38) : (left ? 146 : 374);
+    aiEnergy -= aiNext.cost;
+    spawnUnit(aiNext, 'enemy', x, 165);
+    aiNext = null;
+  }
+
   function update(dt) {
     animTime += dt;
     timer = Math.max(0, timer - dt);
@@ -456,18 +506,9 @@ const Engine = (() => {
     document.getElementById('battleTimerText').textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
     syncHandAffordability();
 
+    aiEnergy = Math.min(10, aiEnergy + baseRegen * arena.regen * (timer < 60 ? 1.3 : 1) * dt);
     aiTimer -= dt;
-    if (aiTimer <= 0) {
-      aiTimer = Math.max(2.6, 5.0 - (aiLevel - 1) * 0.22) + Math.random() * 1.2;
-      const lowPool = ['u_rifleman', 'u_shotgunner', 'u_pistolier', 'u_smg', 'u_ltank'];
-      const midPool = [...lowPool, 'u_htank', 'u_sniper', 'u_sub', 'u_drone', 'u_heli'];
-      const highPool = [...midPool, 'u_warship', 'u_mg'];
-      const pool = aiLevel >= 4 ? highPool : aiLevel >= 2 ? midPool : lowPool;
-      const pick = GAME_DATA.allById[pool[Math.floor(Math.random() * pool.length)]];
-      const isLeft = Math.random() < 0.5;
-      const sx = pick.moveType === 'water' ? (isLeft ? 38 : W - 38) : (isLeft ? 146 : 374);
-      spawnUnit(pick, 'enemy', sx, 165);
-    }
+    if (aiTimer <= 0) aiTurn();
 
     entities.forEach(u => {
       u.cd = Math.max(0, u.cd - dt);
@@ -614,19 +655,11 @@ const Engine = (() => {
   function endBattle(win) {
     running = false;
     cancelAnimationFrame(raf);
-    if (win) {
-      Sound.victory();
-      UI.addCoins(160);
-      UI.addVictoryPack(1);
-    } else {
-      Sound.defeat();
-      UI.addCoins(45);
-    }
+    if (win) Sound.victory(); else Sound.defeat();
+    const rewards = UI.battleResult(win);
     document.getElementById('resultTitle').textContent = win ? 'VICTORY!' : 'DEFEAT';
     document.getElementById('resultSub').textContent = win ? 'Enemy command base neutralized.' : 'Your peninsula base fell.';
-    document.getElementById('resultRewards').innerHTML = win
-      ? '<div><strong>+160</strong> Coins</div><div><strong>+1</strong> Free Victory Pack</div>'
-      : '<div><strong>+45</strong> Coins</div>';
+    document.getElementById('resultRewards').innerHTML = rewards;
     document.getElementById('resultOverlay').classList.remove('hidden');
   }
 

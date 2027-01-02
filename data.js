@@ -262,3 +262,55 @@ GAME_DATA.pickWeightedCard = function(pool) {
   return pool[pool.length - 1];
 };
 
+
+// ---- Pack odds (percent per card) ----
+GAME_DATA.cardGroup = c => c.type === 'Unit' ? (c.unitClass === 'infantry' ? 'Infantry' : 'Vehicles')
+  : ({ Weapon: 'Weapons', Armor: 'Armor', 'Vehicle Part': 'Vehicle parts', Heal: 'Heals', Building: 'Buildings', Manual: 'Strikes', Trap: 'Traps' })[c.type] || c.type;
+
+// Fits card weights so both the rarity and the card type percentages come out as set
+GAME_DATA.distribution = function(pool, rarity, types) {
+  const rows = pool.filter(c => rarity[c.rarity] > 0 && (!types || types[GAME_DATA.cardGroup(c)] > 0))
+    .map(c => ({ c, p: GAME_DATA.rarityWeight(c) }));
+  const fit = (key, target) => {
+    const sum = {};
+    rows.forEach(r => { sum[key(r.c)] = (sum[key(r.c)] || 0) + r.p; });
+    const all = Object.keys(sum).reduce((n, k) => n + target[k], 0);
+    rows.forEach(r => { r.p *= target[key(r.c)] / all / sum[key(r.c)]; });
+  };
+  for (let i = 0; i < (types ? 300 : 1); i++) {
+    if (types) fit(GAME_DATA.cardGroup, types);
+    fit(c => c.rarity, rarity);
+  }
+  return rows;
+};
+
+// One distribution per card in the pack
+GAME_DATA.packSlots = function(tier) {
+  const G = GAME_DATA, R = (common, rare, epic, legendary) => ({ common, rare, epic, legendary });
+  const all = [...G.weapons, ...G.armor, ...G.vehicleParts, ...G.heals, ...G.manuals, ...G.buildings, ...G.traps, ...G.units];
+  if (tier === 'standard') return Array(5).fill(G.distribution(all, R(82.5, 14.5, 3, 0),
+    { Weapons: 50, Armor: 15, 'Vehicle parts': 12, Infantry: 10, Vehicles: 3, Heals: 4, Buildings: 6 }));
+  if (tier === 'tactical') return Array(5).fill(G.distribution(all, R(60.7, 30, 8, 1.3),
+    { Infantry: 28, Vehicles: 12, Weapons: 16, Armor: 7, 'Vehicle parts': 5, Heals: 12, Traps: 9, Buildings: 7, Strikes: 4 }));
+  if (tier === 'elite') return Array(5).fill(G.distribution(G.packPools.elite, R(13, 61.9, 22.1, 3)));
+  const v = R(65.3, 25.5, 8, 1.2);
+  const troop = G.distribution(G.units, v), filler = G.distribution(all, v);
+  const bonus = G.distribution([...G.units, ...G.buildings, ...G.manuals], v);
+  const second = [...bonus.map(r => ({ c: r.c, p: r.p * 0.6 })), ...filler.map(r => ({ c: r.c, p: r.p * 0.4 }))];
+  return [troop, second, filler, filler];
+};
+
+GAME_DATA.rollPack = tier => GAME_DATA.packSlots(tier).map(rows => {
+  let n = Math.random() * rows.reduce((s, r) => s + r.p, 0);
+  return (rows.find(r => (n -= r.p) <= 0) || rows[rows.length - 1]).c;
+});
+
+// ---- Arenas: regen is the enemy's energy income compared with yours ----
+GAME_DATA.arenas = [
+  { name: 'Training Yard', at: 0, level: 1, regen: 1.05, rarities: ['common'] },
+  { name: 'Riverside', at: 90, level: 2, regen: 1.15, rarities: ['common', 'rare'] },
+  { name: 'Iron Causeway', at: 240, level: 3, regen: 1.25, rarities: ['common', 'rare', 'epic'] },
+  { name: 'Brass Citadel', at: 450, level: 5, regen: 1.35, rarities: ['common', 'rare', 'epic', 'legendary'] },
+  { name: 'Warlord’s Front', at: 720, level: 7, regen: 1.5, rarities: ['rare', 'epic', 'legendary'] }
+];
+GAME_DATA.arenaFor = trophies => GAME_DATA.arenas.filter(a => (trophies || 0) >= a.at).length - 1;

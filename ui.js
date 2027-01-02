@@ -67,6 +67,8 @@ const UI = (() => {
       lo: obj.loadouts || {},
       sc: obj.seenCards || {},
       cc: obj.claimedChecklist || {},
+      ba: obj.bestArena || 0,
+      tr: obj.trophies || 0,
       cf: obj.claimedFullChecklist ? 1 : 0
     };
   }
@@ -89,6 +91,8 @@ const UI = (() => {
       loadouts: p.lo || {},
       seenCards: p.sc || {},
       claimedChecklist: p.cc || {},
+      bestArena: p.ba || 0,
+      trophies: Math.max(0, Math.floor(p.tr || 0)),
       claimedFullChecklist: !!p.cf
     };
   }
@@ -678,37 +682,11 @@ const UI = (() => {
     }
     save();
 
-    currentPackCards = [];
-    if (tier === 'victory') {
-      const troopCount = Math.random() < 0.25 ? 2 : 1;
-      for (let t = 0; t < troopCount; t++) {
-        const uPick = GAME_DATA.pickWeightedCard(GAME_DATA.units);
-        currentPackCards.push(uPick);
-        state.owned[uPick.id] = (state.owned[uPick.id] || 0) + 1;
-        if (uPick.unitClass === 'infantry' && uPick.defaultWeapon && !state.owned[uPick.defaultWeapon]) {
-          state.owned[uPick.defaultWeapon] = 1;
-        }
-      }
-      const fillerPool = GAME_DATA.packPools.tactical;
-      while (currentPackCards.length < 4) {
-        const pick = GAME_DATA.pickWeightedCard(fillerPool);
-        currentPackCards.push(pick);
-        state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
-        if (pick.unitClass === 'infantry' && pick.defaultWeapon && !state.owned[pick.defaultWeapon]) {
-          state.owned[pick.defaultWeapon] = 1;
-        }
-      }
-    } else {
-      const pool = GAME_DATA.packPools[tier];
-      for (let i = 0; i < 5; i++) {
-        const pick = GAME_DATA.pickWeightedCard(pool);
-        currentPackCards.push(pick);
-        state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
-        if (pick.unitClass === 'infantry' && pick.defaultWeapon && !state.owned[pick.defaultWeapon]) {
-          state.owned[pick.defaultWeapon] = 1;
-        }
-      }
-    }
+    currentPackCards = GAME_DATA.rollPack(tier);
+    currentPackCards.forEach(pick => {
+      state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
+      if (pick.unitClass === 'infantry' && pick.defaultWeapon && !state.owned[pick.defaultWeapon]) state.owned[pick.defaultWeapon] = 1;
+    });
 
     checkCollectorRewards();
     save();
@@ -722,22 +700,44 @@ const UI = (() => {
     document.getElementById('packModal').classList.remove('hidden');
   }
 
+  function showArena() {
+    const box = document.getElementById('battleOverlay');
+    if (!box) return;
+    let el = document.getElementById('arenaLabel');
+    if (!el) { el = document.createElement('div'); el.id = 'arenaLabel'; box.prepend(el); }
+    const i = GAME_DATA.arenaFor(state.trophies), next = GAME_DATA.arenas[i + 1];
+    el.innerHTML = `<h2>Arena ${i + 1}: ${GAME_DATA.arenas[i].name}</h2><p>🏆 ${state.trophies || 0}${next ? ` (next arena at ${next.at})` : ''}</p>`;
+  }
+
+  // Updates trophies and coins after a battle and returns the result lines
+  function battleResult(win) {
+    const before = GAME_DATA.arenaFor(state.trophies);
+    state.bestArena = Math.max(state.bestArena || 0, before);
+    state.trophies = Math.max(0, (state.trophies || 0) + (win ? 30 : -15));
+    const after = GAME_DATA.arenaFor(state.trophies);
+    let coins = win ? 160 + before * 60 : 45;
+    let lines = `<div><strong>${win ? '+30' : '-15'}</strong> Trophies</div>`;
+    if (after > state.bestArena) {
+      coins += 400 * after;
+      state.bestArena = after;
+      lines += `<div><strong>New arena: ${GAME_DATA.arenas[after].name}!</strong> Includes a ${400 * after} coin bonus.</div>`;
+    }
+    state.coins += coins;
+    if (win) state.victoryPacks += 1;
+    save();
+    showArena();
+    return lines + `<div><strong>+${coins}</strong> Coins</div>` + (win ? '<div><strong>+1</strong> Free Victory Pack</div>' : '');
+  }
+
   function openPackOdds(tier) {
     const names = { standard: 'Standard', tactical: 'Tactical', elite: 'Elite', victory: 'Victory' };
-    const pools = GAME_DATA.packPools;
-    // Victory: on average 1.25 of 4 cards are troops, the rest come from the Tactical pool
-    const mix = tier === 'victory' ? [[GAME_DATA.units, 1.25 / 4], [pools.tactical, 2.75 / 4]] : [[pools[tier], 1]];
+    const slots = GAME_DATA.packSlots(tier);
     const rarity = {}, type = {};
-    const label = c => c.type === 'Unit' ? (c.unitClass === 'infantry' ? 'Infantry' : 'Vehicles')
-      : ({ Weapon: 'Weapons', Armor: 'Armor', 'Vehicle Part': 'Vehicle parts', Heal: 'Heals', Building: 'Buildings', Manual: 'Strikes', Trap: 'Traps' })[c.type] || c.type;
-    mix.forEach(([pool, share]) => {
-      const total = pool.reduce((n, c) => n + GAME_DATA.rarityWeight(c), 0);
-      pool.forEach(c => {
-        const p = GAME_DATA.rarityWeight(c) / total * share * 100;
-        rarity[c.rarity] = (rarity[c.rarity] || 0) + p;
-        type[label(c)] = (type[label(c)] || 0) + p;
-      });
-    });
+    slots.forEach(rows => rows.forEach(({ c, p }) => {
+      const v = p / rows.reduce((n, r) => n + r.p, 0) * 100 / slots.length;
+      rarity[c.rarity] = (rarity[c.rarity] || 0) + v;
+      type[GAME_DATA.cardGroup(c)] = (type[GAME_DATA.cardGroup(c)] || 0) + v;
+    }));
     const colors = ['#4da3ff', '#f5b942', '#58c98b', '#e0524d', '#b77bff', '#5ad1d1', '#ff8c42', '#d7dedb', '#b08968'];
     const rc = { common: '#9aa6a0', rare: '#4da3ff', epic: '#b77bff', legendary: '#f5b942' };
     const pie = (title, rows) => {
@@ -768,7 +768,7 @@ const UI = (() => {
     box.innerHTML = `
       <div style="font-weight:800;color:var(--brass-bright);margin-bottom:6px;">PACK ODDS BREAKDOWN</div>
       <div style="margin-bottom:8px;">Tap ODDS on a pack to see its exact chances.</div>
-      <div><strong>Victory Pack:</strong> 4 cards total — <strong>1 guaranteed Troop</strong>, plus a <strong>25% chance for a 2nd Troop</strong>.</div>
+      <div><strong>Victory Pack:</strong> 4 cards total — <strong>1 guaranteed Troop</strong>, and the 2nd card has a <strong>60% bonus roll for a Troop, Building or Strike</strong>.</div>
       <div class="muted" style="font-size:11px;margin-top:4px;">High-damage (95+) cards &amp; Minigunner are slightly lower weight than standard cards of the same rarity.</div>
     `;
     box.classList.toggle('hidden');
@@ -945,6 +945,7 @@ const UI = (() => {
     });
 
     bindPillBar('barracksFilterBar', v => { barracksFilter = v; }, renderBarracks);
+    showArena();
     bindPillBar('armoryFilterBar', v => { armoryFilter = v; }, renderArmory);
 
     const sfxSlider = document.getElementById('sfxVolSlider');
@@ -1008,7 +1009,7 @@ const UI = (() => {
         showToast('Add at least 4 cards to your Battle Deck before starting!');
         return;
       }
-      Engine.start(state.deck, getAverageDeckLevel());
+      Engine.start(state.deck, getAverageDeckLevel(), GAME_DATA.arenaFor(state.trophies));
     };
 
     document.getElementById('playAgainBtn').onclick = () => {
@@ -1031,7 +1032,7 @@ const UI = (() => {
 
   return {
     openCardModal, closeLoadout, toggleDeckCurrent, upgradeCurrentCard,
-    openPackModal, flipAllRevealed, closePackModal, craftWithScrap, toggleOddsBox, openPackOdds,
+    openPackModal, flipAllRevealed, closePackModal, craftWithScrap, toggleOddsBox, openPackOdds, battleResult,
     switchTab, exportSave, importSave, resetSave, closeDebug, openChecklistModal, closeChecklistModal, claimChecklistItem, claimFullChecklistBonus, cycleArmorySort,
     computeUnitStats, getEquippedWeapon, getCardLevel,
     addCoins: (n) => { state.coins += n; save(); },
