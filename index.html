@@ -717,6 +717,28 @@ button:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2
 @media (prefers-reduced-motion: reduce) { .card-art::before { animation: none !important; } }
 .pack-actions { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
 .card-stats { flex-wrap:wrap; gap:3px; }
+
+/* v10.9 full-screen battle */
+#retreatBtn { display: none; }
+body.in-battle { overflow: hidden; }
+body.in-battle .topbar, body.in-battle .tabs, body.in-battle .panel.compact, body.in-battle .panel-header .muted { display: none; }
+body.in-battle #view-arena { position: fixed; inset: 0; z-index: 90; background: #0c100e; padding: max(4px, env(safe-area-inset-top)) 4px max(4px, env(safe-area-inset-bottom)); }
+body.in-battle .arena-layout { display: flex; flex-direction: column; height: 100%; gap: 4px; }
+body.in-battle .canvas-wrap { flex: 1; min-height: 0; width: 100%; border: 0; box-shadow: none; }
+body.in-battle #battleCanvas { width: 100%; height: 100%; max-width: none; object-fit: contain; }
+body.in-battle .battle-sidebar { flex: none; gap: 4px; width: 100%; max-width: 560px; margin: 0 auto; }
+body.in-battle .panel { padding: 5px 8px; margin: 0; }
+body.in-battle .hand-grid { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+body.in-battle .hand-card { min-width: 0; padding: 4px; }
+body.in-battle .hand-card .svg-slot { height: 34px; }
+body.in-battle #retreatBtn { display: block; align-self: center; font-size: 10px; padding: 3px 10px; }
+body.in-battle .overlay-card { max-height: 100%; overflow-y: auto; }
+@media (orientation: landscape) {
+  body.in-battle .arena-layout { flex-direction: row; }
+  body.in-battle .canvas-wrap { height: 100%; }
+  body.in-battle .battle-sidebar { width: 300px; justify-content: center; }
+  body.in-battle .hand-grid { grid-template-columns: repeat(2, 1fr); }
+}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap">
 </head>
@@ -727,7 +749,7 @@ button:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2
       <div class="brand">
         <div class="brand-badge">I&amp;B</div>
         <div>
-          <div class="brand-title">IRON &amp; BRASS <span id="versionTrigger" class="brand-ver">v0.10.8</span></div>
+          <div class="brand-title">IRON &amp; BRASS <span id="versionTrigger" class="brand-ver">v0.10.9</span></div>
           <div class="brand-sub">Tactical Deckbuilder</div>
         </div>
       </div>
@@ -1100,10 +1122,10 @@ button:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2
       </div>
   </div>
 
-  <script src="data.js?v=10.8"></script>
-  <script src="sound.js?v=10.8"></script>
-  <script src="sprites.js?v=10.8"></script>
-  <script src="engine.js?v=10.8"></script>
-  <script src="ui.js?v=10.8"></script>
+  <script src="data.js?v=10.9"></script>
+  <script src="sound.js?v=10.9"></script>
+  <script src="sprites.js?v=10.9"></script>
+  <script src="engine.js?v=10.9"></script>
+  <script src="ui.js?v=10.9"></script>
 </body>
 </html>

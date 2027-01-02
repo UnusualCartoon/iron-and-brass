@@ -170,7 +170,20 @@ const UI = (() => {
     return lo.weapon ? GAME_DATA.allById[lo.weapon] : null;
   }
 
+  // Every infantry unit starts with the same basic kit; a slot you emptied yourself stays empty
+  function fillGear(unitId) {
+    const u = GAME_DATA.allById[unitId];
+    if (!u || u.unitClass !== 'infantry') return;
+    const lo = state.loadouts[unitId] || (state.loadouts[unitId] = {});
+    if (!lo.weapon) { lo.weapon = u.defaultWeapon; state.owned[u.defaultWeapon] = state.owned[u.defaultWeapon] || 1; }
+    Object.entries({ helmet: 'a_h1', vest: 'a_v1', boots: 'a_b1' }).forEach(([slot, id]) => {
+      state.owned[id] = state.owned[id] || 1;
+      if (lo[slot] === undefined) lo[slot] = id;
+    });
+  }
+
   function computeUnitStats(unitId) {
+    fillGear(unitId);
     const u = GAME_DATA.allById[unitId];
     const lo = state.loadouts[unitId] || {};
     const lvl = getCardLevel(unitId);
@@ -494,6 +507,7 @@ const UI = (() => {
     slotsEl.innerHTML = '';
 
     if (card.type === 'Unit') {
+      fillGear(cardId);
       if (!state.loadouts[cardId]) state.loadouts[cardId] = {};
       if (card.unitClass === 'infantry' && !state.loadouts[cardId].weapon && card.defaultWeapon) {
         state.loadouts[cardId].weapon = card.defaultWeapon;
@@ -572,6 +586,8 @@ const UI = (() => {
       } else if (card.type === 'Building') {
         box.innerHTML = card.regenBoost
           ? `<strong>Effect:</strong> Oil Rig generates extra battle energy (+${card.regenBoost}/s).`
+          : card.id === 'b_trench'
+          ? `<strong>Effect:</strong> Friendly infantry inside take half damage. Troops deployed into it hold position.`
           : `<strong>Effect:</strong> Deployable defensive structure on your side of the island.`;
       }
       slotsEl.appendChild(box);
@@ -945,6 +961,7 @@ const UI = (() => {
     });
 
     bindPillBar('barracksFilterBar', v => { barracksFilter = v; }, renderBarracks);
+    GAME_DATA.units.forEach(c => fillGear(c.id));
     showArena();
     bindPillBar('armoryFilterBar', v => { armoryFilter = v; }, renderArmory);
 
@@ -1009,10 +1026,24 @@ const UI = (() => {
         showToast('Add at least 4 cards to your Battle Deck before starting!');
         return;
       }
+      document.body.classList.add('in-battle');
       Engine.start(state.deck, getAverageDeckLevel(), GAME_DATA.arenaFor(state.trophies));
     };
 
+    const quit = document.createElement('button');
+    quit.id = 'retreatBtn';
+    quit.className = 'icon-btn';
+    quit.textContent = 'RETREAT';
+    quit.onclick = () => {
+      if (quit.textContent === 'RETREAT') {
+        quit.textContent = 'TAP AGAIN TO RETREAT';
+        setTimeout(() => { quit.textContent = 'RETREAT'; }, 2500);
+      } else { quit.textContent = 'RETREAT'; Engine.retreat(); }
+    };
+    document.querySelector('.battle-sidebar').appendChild(quit);
+
     document.getElementById('playAgainBtn').onclick = () => {
+      document.body.classList.remove('in-battle');
       document.getElementById('resultOverlay').classList.add('hidden');
       document.getElementById('battleOverlay').classList.remove('hidden');
     };

@@ -74,6 +74,8 @@ const Engine = (() => {
     ];
   }
 
+  function retreat() { if (running) endBattle(false); }
+
   function start(playerDeckIds, avgPlayerLevel = 1, arenaIdx = 0) {
     arena = GAME_DATA.arenas[arenaIdx];
     aiEnergy = 5;
@@ -147,8 +149,10 @@ const Engine = (() => {
   function onCanvasClick(ev) {
     if (!running || selectedHandIdx < 0) return;
     const rect = canvas.getBoundingClientRect();
-    const x = (ev.clientX - rect.left) * (W / rect.width);
-    const y = (ev.clientY - rect.top) * (H / rect.height);
+    const fit = Math.min(rect.width / W, rect.height / H);
+    const x = (ev.clientX - rect.left - (rect.width - W * fit) / 2) / fit;
+    const y = (ev.clientY - rect.top - (rect.height - H * fit) / 2) / fit;
+    if (x < 0 || x > W || y < 0 || y > H) return;
     const card = GAME_DATA.allById[hand[selectedHandIdx]];
     if (!card || energy < card.cost) return;
 
@@ -205,6 +209,11 @@ const Engine = (() => {
   }
 
   // Apply damage with Armor & Penetration/Explosive rules
+  function trenchAt(u) {
+    if (u.unitClass !== 'infantry') return null;
+    return entities.find(t => t.cardId === 'b_trench' && t.hp > 0 && t.team === u.team && Math.abs(u.x - t.x) <= 44 && Math.abs(u.y - t.y) <= 24);
+  }
+
   function applyDamage(target, rawDmg, opts = {}) {
     if (!target) return;
     const isExplosive = !!opts.isExplosive;
@@ -215,13 +224,14 @@ const Engine = (() => {
     } else if (ap > 0) {
       armor = armor * (1 - ap);
     }
+    if (trenchAt(target)) rawDmg *= 0.5;
     const reduced = Math.max(2, rawDmg - armor);
     target.hp -= reduced;
   }
 
   function applySplash(cx, cy, radius, rawDmg, team, opts = {}) {
     entities.forEach(e => {
-      if (e.team !== team && e.hp > 0 && Math.hypot(e.x - cx, e.y - cy) <= radius + e.r * 0.5) {
+      if (e.team !== team && e.hp > 0 && !(opts.groundOnly && e.moveType === 'air') && Math.hypot(e.x - cx, e.y - cy) <= radius + e.r * 0.5) {
         applyDamage(e, rawDmg, opts);
       }
     });
@@ -251,6 +261,7 @@ const Engine = (() => {
       const gun = guns[Math.floor(Math.random() * guns.length)] || GAME_DATA.allById[card.defaultWeapon];
       if (gun) Object.assign(stats, {
         dmg: Math.round(gun.dmg * scale), rof: gun.rof, range: gun.range, splash: gun.splash || card.splash || 0,
+        hp: stats.hp + Math.round(65 * scale), armor: 5, speed: stats.speed + 8,
         weaponType: gun.weaponType, weaponId: gun.id, isExplosive: !!gun.isExplosive || !!card.isExplosive
       });
     }
@@ -260,6 +271,7 @@ const Engine = (() => {
         id: Math.random().toString(36).slice(2),
         cardId: card.id, name: card.name, team,
         unitClass: card.unitClass, moveType: card.moveType,
+        dug: trenchAt({ unitClass: card.unitClass, team, x: x + (i - (n - 1) / 2) * 18, y }),
         isCarrier: !!card.isCarrier, spawnCd: 6.0,
         isBomber: card.id === 'u_bomber',
         isHeli: card.id === 'u_heli',
@@ -394,6 +406,7 @@ const Engine = (() => {
 
   function moveUnit(u, targetObj, dist, dt) {
     if (u.isBuilding || u.isTrap || u.speed <= 0) return;
+    if (u.dug && u.dug.hp > 0) return;
 
     // Anti-tank hedgehog slows/blocks vehicles
     if (u.unitClass === 'vehicle' && u.moveType === 'ground') {
@@ -517,10 +530,10 @@ const Engine = (() => {
       // Land Mine proximity detonation
       if (u.isTrap && !u.blockVehicle && u.hp > 0) {
         for (const foe of entities) {
-          if (foe.team !== u.team && foe.hp > 0 && !foe.isBuilding && !foe.isTrap && Math.hypot(foe.x - u.x, foe.y - u.y) <= u.radius + foe.r) {
+          if (foe.team !== u.team && foe.hp > 0 && !foe.isBuilding && !foe.isTrap && foe.moveType !== 'air' && Math.hypot(foe.x - u.x, foe.y - u.y) <= u.radius + foe.r) {
             Sound.shot('Explosive');
             fx.push({ x: u.x, y: u.y, r: u.radius, maxR: u.radius, life: 0.35, color: '#ff7043', fill: true });
-            applySplash(u.x, u.y, u.radius, u.dmg, u.team, { isExplosive: true });
+            applySplash(u.x, u.y, u.radius, u.dmg, u.team, { isExplosive: true, groundOnly: true });
             u.hp = 0;
             break;
           }
@@ -766,6 +779,24 @@ const Engine = (() => {
       ctx.beginPath(); ctx.moveTo(-8, 8); ctx.lineTo(0, -10); ctx.lineTo(8, 8); ctx.stroke();
       ctx.fillStyle = '#e09f3e'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
     } else if (u.cardId === 'b_mgnest') {
+      // Local +x faces the enemy: dirt floor, horseshoe of sandbags, MG42 on top
+      ctx.fillStyle = '#4a3b27'; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.fill();
+      for (let a = -2.3; a <= 2.31; a += 0.575) {
+        ctx.save(); ctx.rotate(a); ctx.translate(17, 0);
+        ctx.fillStyle = '#b59c6c'; ctx.strokeStyle = '#3d3120'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.roundRect(-4, -5.5, 8, 11, 4); ctx.fill(); ctx.stroke(); ctx.restore();
+      }
+      const mg = Sprites.gunImage('w_mg42');
+      if (mg.complete && mg.naturalWidth) ctx.drawImage(mg, -10, -9, 38, 18);
+    } else if (u.cardId === 'b_trench') {
+      // Rotated so x is toward the enemy and y runs along the trench
+      ctx.fillStyle = '#6b5335'; ctx.fillRect(-20, -44, 40, 88);
+      ctx.fillStyle = '#2e2316'; ctx.fillRect(-13, -40, 24, 80);
+      ctx.strokeStyle = '#8a6b43'; ctx.lineWidth = 2;
+      for (let y = -32; y <= 32; y += 16) { ctx.beginPath(); ctx.moveTo(-11, y); ctx.lineTo(9, y); ctx.stroke(); }
+      ctx.fillStyle = '#b59c6c'; ctx.strokeStyle = '#3d3120'; ctx.lineWidth = 1.5;
+      for (let y = -44; y < 44; y += 11) { ctx.beginPath(); ctx.roundRect(11, y, 9, 11, 4); ctx.fill(); ctx.stroke(); }
+    } else if (u.cardId === 'b_mgnest_old') {
       // MG Nest: curved sandbag wall + machine gun with ammo box
       ctx.fillStyle = '#8c7753'; ctx.strokeStyle = '#382e1e'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 2, 15, Math.PI, 0); ctx.lineTo(15, 12); ctx.lineTo(-15, 12); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -845,7 +876,7 @@ const Engine = (() => {
     ctx.save();
     ctx.translate(u.x, u.y);
 
-    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.fillStyle = u.cardId === 'b_trench' ? 'transparent' : 'rgba(0,0,0,0.32)';
     ctx.beginPath();
     ctx.arc(0, u.moveType === 'air' ? 14 : 3, u.r * (u.moveType === 'air' ? 0.7 : 0.95), 0, Math.PI * 2);
     ctx.fill();
@@ -1016,7 +1047,7 @@ const Engine = (() => {
       ctx.beginPath(); ctx.arc(bm.x, bm.y, 4 + pct * 5, 0, Math.PI * 2); ctx.fill();
     });
 
-    entities.forEach(drawTopDownEntity);
+    [...entities].sort((a, b) => (b.cardId === 'b_trench') - (a.cardId === 'b_trench')).forEach(drawTopDownEntity);
 
     bullets.forEach(b => {
       ctx.save();
@@ -1053,5 +1084,5 @@ const Engine = (() => {
     raf = requestAnimationFrame(loop);
   }
 
-  return { init, start, setKeybinds };
+  return { retreat, init, start, setKeybinds };
 })();

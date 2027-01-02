@@ -121,13 +121,13 @@ const GAME_DATA = {
       id: 'u_shotgunner', name: 'Shotgunner', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
       cost: 3, rarity: 'common', baseHp: 260, baseSpeed: 50, count: 1,
       allowedWeaponTypes: ['Shotgun'], defaultWeapon: 'w_r870',
-      slots: ['weapon', 'vest', 'shield']
+      slots: ['weapon', 'helmet', 'vest', 'boots', 'shield']
     },
     {
       id: 'u_pistolier', name: 'Scout', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
       cost: 2, rarity: 'common', baseHp: 145, baseSpeed: 64, count: 2,
       allowedWeaponTypes: ['Handgun'], defaultWeapon: 'w_m1911',
-      slots: ['weapon', 'helmet', 'boots']
+      slots: ['weapon', 'helmet', 'vest', 'boots']
     },
     {
       id: 'u_smg', name: 'SMG Trooper', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
@@ -139,31 +139,31 @@ const GAME_DATA = {
       id: 'u_sniper', name: 'Sniper', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
       cost: 4, rarity: 'rare', baseHp: 155, baseSpeed: 40, count: 1,
       allowedWeaponTypes: ['Sniper Rifle'], defaultWeapon: 'w_m40',
-      slots: ['weapon', 'helmet', 'boots']
+      slots: ['weapon', 'helmet', 'vest', 'boots']
     },
     {
       id: 'u_dmr', name: 'DMR Marksman', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
       cost: 4, rarity: 'rare', baseHp: 190, baseSpeed: 44, count: 1,
       allowedWeaponTypes: ['DMR'], defaultWeapon: 'w_svd',
-      slots: ['weapon', 'helmet', 'vest']
+      slots: ['weapon', 'helmet', 'vest', 'boots']
     },
     {
       id: 'u_lmg', name: 'LMG', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
       cost: 4, rarity: 'rare', baseHp: 280, baseSpeed: 40, count: 1,
       allowedWeaponTypes: ['LMG'], defaultWeapon: 'w_m249',
-      slots: ['weapon', 'helmet', 'vest']
+      slots: ['weapon', 'helmet', 'vest', 'boots']
     },
     {
       id: 'u_mg', name: 'Machine Gunner', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
       cost: 5, rarity: 'epic', baseHp: 340, baseSpeed: 36, count: 1,
       allowedWeaponTypes: ['Machine Gun'], bannedWeapons: ['w_minigun'], defaultWeapon: 'w_mg42',
-      slots: ['weapon', 'helmet', 'vest', 'shield']
+      slots: ['weapon', 'helmet', 'vest', 'boots', 'shield']
     },
     {
       id: 'u_minigun', name: 'Minigunner', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
       cost: 6, rarity: 'legendary', baseHp: 520, baseSpeed: 32, count: 1,
       allowedWeaponTypes: ['Machine Gun'], onlyWeapons: ['w_minigun'], defaultWeapon: 'w_minigun',
-      slots: ['weapon', 'helmet', 'vest']
+      slots: ['weapon', 'helmet', 'vest', 'boots']
     },
     {
       id: 'u_ltank', name: 'Light Tank', type: 'Unit', unitClass: 'vehicle', moveType: 'ground',
@@ -307,10 +307,10 @@ GAME_DATA.rollPack = tier => GAME_DATA.packSlots(tier).map(rows => {
 
 // ---- Arenas: regen is the enemy's energy income compared with yours ----
 GAME_DATA.arenas = [
-  { name: 'Training Yard', at: 0, level: 1, regen: 1.05, rarities: ['common'] },
-  { name: 'Riverside', at: 90, level: 2, regen: 1.15, rarities: ['common', 'rare'] },
-  { name: 'Iron Causeway', at: 240, level: 3, regen: 1.25, rarities: ['common', 'rare', 'epic'] },
-  { name: 'Brass Citadel', at: 450, level: 5, regen: 1.35, rarities: ['common', 'rare', 'epic', 'legendary'] },
-  { name: 'Warlord’s Front', at: 720, level: 7, regen: 1.5, rarities: ['rare', 'epic', 'legendary'] }
+  { name: 'Training Yard', at: 0, level: 1, regen: 1.1, rarities: ['common'] },
+  { name: 'Riverside', at: 90, level: 2, regen: 1.2, rarities: ['common', 'rare'] },
+  { name: 'Iron Causeway', at: 240, level: 3, regen: 1.3, rarities: ['common', 'rare', 'epic'] },
+  { name: 'Brass Citadel', at: 450, level: 5, regen: 1.4, rarities: ['common', 'rare', 'epic', 'legendary'] },
+  { name: 'Warlord’s Front', at: 720, level: 7, regen: 1.55, rarities: ['rare', 'epic', 'legendary'] }
 ];
 GAME_DATA.arenaFor = trophies => GAME_DATA.arenas.filter(a => (trophies || 0) >= a.at).length - 1;
