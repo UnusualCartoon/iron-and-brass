@@ -10,75 +10,57 @@ const Sprites = (() => {
     return `<svg viewBox="${viewBox}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
   }
 
+  // Per-gun art. "fill shape numbers": r=rect, p=polygon, c=circle, m=line
+  const ink = { s:'#69767a', d:'#30383b', l:'#c3ccca', w:'#a0652f', t:'#b39a6b', g:'#647548', b:'#c99a45' };
+  const GUNS = {
+    m1911:'l r 34 12 52 10|d r 86 14 4 5|s p 36,22 82,22 78,28 58,28 56,48 40,48|w p 43,26 53,26 51,45 42,45|d m M58 28q2 11 14 6v-6|d r 34 9 4 3',
+    g17:'d r 34 12 54 11|s p 36,23 86,23 84,29 60,29 55,49 39,49 44,29|d m M58 29q3 11 15 5v-5|l m M40 15v6M44 15v6|d r 80 9 4 3',
+    g19:'d r 40 13 44 11|s p 42,24 82,24 80,29 64,29 59,46 45,46 49,29|d m M62 29q3 10 14 4v-4|l m M46 16v6M50 16v6',
+    p08:'s r 58 15 38 5|s p 32,14 62,13 66,25 38,27|d c 40 13 5|w p 42,26 55,26 44,50 31,46|d m M56 26q0 12 14 4v-6|l r 93 11 3 4',
+    m29:'l r 60 13 40 7|l r 60 20 36 3|l p 34,14 62,12 62,28 38,28|s r 46 16 16 11|w p 36,24 48,28 40,50 26,45|d m M48 28q2 12 14 4v-4|d r 30 12 6 5|b r 96 10 3 3',
+    ar15:'d p 8,18 28,18 28,27 10,34|d r 28 19 10 5|s r 38 17 30 11|d r 68 18 26 9|l m M72 20v5M78 20v5M84 20v5|d r 94 20 20 3|d r 44 12 26 3|d p 98,20 102,11 105,20|d p 41,28 49,28 45,43 37,41|s p 55,28 65,28 70,44 61,47',
+    ak47:'w p 6,22 36,18 36,27 10,36|s r 36 17 34 10|w r 70 18 22 9|d r 72 14 24 4|d r 92 20 22 3|d r 108 12 3 8|d p 40,27 48,27 43,43 35,41|d p 54,27 66,27 69,39 78,49 68,53 58,42',
+    scarl:'t p 8,17 32,19 32,27 20,28 10,36|t r 32 16 58 12|d r 40 12 46 4|d r 90 20 20 4|d p 42,28 50,28 46,43 38,41|s p 57,28 68,28 72,45 62,47|l m M72 22h14',
+    scarh:'t p 4,16 30,19 30,28 18,29 6,37|t r 30 15 58 14|d r 36 11 50 4|d r 88 19 26 5|d r 111 17 5 9|d p 40,29 49,29 45,45 37,43|d r 56 29 15 15|l m M68 22h16',
+    garand:'w p 4,25 28,20 44,18 92,19 92,27 44,29 32,28 8,38|s r 44 14 24 5|d r 92 20 22 3|d r 104 16 3 5|w r 66 15 24 4|d m M44 29q4 9 14 0',
+    m1a1:'d m M8 22h28M8 22v14l28-9|w p 34,19 82,19 82,27 46,28 40,42 32,40 38,27|s r 44 15 24 5|d r 82 20 22 3|d p 56,28 66,28 68,43 59,44',
+    thompson:'w p 6,22 34,18 34,28 10,38|s r 34 16 44 12|d r 78 20 28 4|d m M82 18v8M86 18v8M90 18v8|w p 40,28 49,28 44,45 35,43|d c 61 36 11|l c 61 36 3|w r 76 27 10 14',
+    mp5:'d p 12,18 36,18 36,25 14,34|s r 36 16 42 11|d r 78 17 16 9|d r 94 20 10 3|d c 88 13 4|d p 42,27 50,27 47,43 39,41|d p 58,27 67,27 70,40 75,50 66,52 60,40',
+    p90:'d p 20,20 88,18 100,28 80,30 74,44 62,44 66,32 52,32 46,46 24,44|t r 34 13 50 6|d r 100 23 12 4|s r 60 7 22 6|l m M38 16h42',
+    mp40:'s m M14 24v14h28M14 24h26|s r 38 18 44 9|d r 82 20 28 4|d p 44,27 54,27 48,43 38,41|d r 66 27 9 27|l m M44 21h30',
+    r870:'w p 6,24 34,18 40,27 10,38|s r 36 17 30 11|d r 66 18 46 4|s r 66 23 40 4|w r 70 22 24 8|l m M76 23v6M82 23v6M88 23v6|d m M44 28q3 9 13 0|b r 110 15 3 3',
+    sawed:'w p 30,19 50,18 52,28 44,30 36,46 24,42|d r 50 17 38 5|s r 50 23 38 5|l r 47 16 6 13|w r 56 28 20 5|d m M48 29q2 10 12 1',
+    m1897:'w p 4,28 32,19 38,27 8,43|s p 36,17 60,17 64,28 36,28|d r 60 17 50 4|s r 60 23 42 4|w r 68 22 20 8|d m M32 18q4-8 8-1|d m M40 28q4 11 16 0',
+    m249:'d p 6,18 30,18 30,29 8,34|s r 30 16 52 14|d r 82 19 32 5|d m M46 16q10-10 22 0|g r 50 30 22 18|b m M52 30h18|d m M94 24l-6 20M96 24l8 20|d p 34,30 42,30 38,45 30,43',
+    lewis:'w p 6,26 32,19 36,28 10,40|s r 32 19 28 10|g r 60 15 44 15|l m M66 17v11M96 17v11|d r 104 20 12 5|d r 38 10 30 7|s r 48 7 10 3|d m M92 30l-8 18M96 30l8 18',
+    m2:'d m M8 14v18M8 18h14M8 28h14|s r 22 14 50 18|d r 72 18 20 10|l m M76 20v6M82 20v6M88 20v6|d r 92 20 24 6|g r 40 32 20 14|b m M44 32v-4M50 32v-4M56 32v-4|d m M58 32l-14 20M62 32l14 20',
+    mg42:'w p 4,20 26,18 26,28 4,34 10,27|s r 26 17 30 12|d r 56 17 48 11|l m M62 22h8M76 22h8M90 22h8|d r 104 20 10 5|g c 44 38 10|d p 28,29 36,29 32,44 24,42|d m M92 28l-8 20M96 28l8 20',
+    minigun:'d r 10 14 16 30|s r 26 12 30 26|l r 56 13 58 4|s r 56 21 58 4|l r 56 29 58 4|d r 74 10 5 26|d r 104 10 5 26|g r 30 38 22 14|b m M44 38q14 0 14-12|d m M30 12q10-10 20 0',
+    m40:'w p 4,26 30,19 46,21 88,21 88,27 50,28 40,40 32,38 34,30 8,40|s r 46 17 24 5|d r 70 18 46 3|d r 42 8 36 6|d r 38 7 8 8|d r 74 7 8 8|s m M52 14v3M66 14v3',
+    awm:'g p 4,19 40,19 92,21 92,28 52,30 46,44 38,44 38,30 26,30 22,38 4,38|d c 23 27 4|s r 46 15 30 6|d r 92 22 22 4|d r 110 20 8 8|d r 40 6 40 7|d r 34 5 10 9|d r 76 5 10 9|d r 56 30 12 9|d m M88 28l8 18',
+    m82:'d r 4 20 22 15|s r 26 17 58 15|d r 84 21 28 7|s p 108,18 118,21 118,28 108,31 112,24|d r 42 7 36 7|l r 74 6 6 9|d r 58 32 16 12|d p 36,32 44,32 40,46 32,44|d m M86 28l-5 20M90 28l11 20',
+    svd:'w p 4,22 40,19 40,27 30,28 24,38 4,40|d p 14,27 28,25 24,32 14,34|s r 40 18 30 10|w r 70 19 20 8|d r 90 21 28 3|d r 44 8 30 7|s m M52 15v3M64 15v3|d p 56,28 66,28 69,41 60,43',
+    m110:'t p 6,18 28,19 28,27 8,34|t r 28 18 66 10|d r 38 15 54 3|d r 94 21 10 4|s r 102 19 16 8|d r 44 6 34 7|s m M52 13v3M68 13v3|d p 38,28 46,28 42,43 34,41|d p 54,28 64,28 66,42 57,43',
+    rpg7:'d p 6,14 20,21 20,29 6,36|s r 20 21 24 8|w r 44 19 30 12|s r 74 21 16 8|g p 88,20 100,13 118,25 100,37 88,30|b r 98 15 3 20|d r 48 31 6 14|d r 66 31 6 13|d r 56 12 8 7',
+    m79:'w p 4,26 34,19 48,21 46,30 30,32 10,42|s r 44 18 18 13|d r 62 17 40 14|l r 100 16 5 16|w r 62 31 22 6|d m M44 30q2 11 16 2|d r 68 11 3 6'
+  };
+
+  function shape(str) {
+    const k = str[0], type = str[2], rest = str.slice(4), n = rest.split(' ');
+    const f = `fill="${ink[k]}" stroke="#0b100d" stroke-width="1.3" stroke-linejoin="round"`;
+    if (type === 'r') {
+      const [x,y,w,h] = n.map(Number);
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" ${f}/><path d="M${x+1.5} ${y+1.5}h${Math.max(w-3,0)}" stroke="#fff" stroke-opacity=".28"/>`;
+    }
+    if (type === 'p') return `<polygon points="${rest}" ${f}/>`;
+    if (type === 'c') return `<circle cx="${n[0]}" cy="${n[1]}" r="${n[2]}" ${f}/>`;
+    return `<path d="${rest}" fill="none" stroke="${ink[k]}" stroke-width="2.4" stroke-linecap="round"/>`;
+  }
+
   function weaponSVG(card) {
-    const wt = card.weaponType;
-    const c = rColor[card.rarity] || '#ccc';
-    if (wt === 'Handgun') {
-      return wrap(`
-        <rect x="34" y="24" width="46" height="14" rx="2" fill="#cfd6d2" stroke="#18201b" stroke-width="2"/>
-        <rect x="38" y="38" width="14" height="22" rx="2" transform="rotate(-12 38 38)" fill="#5e4b3a" stroke="#18201b" stroke-width="2"/>
-        <rect x="52" y="38" width="10" height="8" fill="none" stroke="#9aa6a0" stroke-width="2"/>
-        <circle cx="77" cy="27" r="2" fill="${c}"/>
-      `);
-    }
-    if (wt === 'Shotgun') {
-      return wrap(`
-        <path d="M12 42 L34 33 L42 38 L22 50 Z" fill="#7a5130" stroke="#18201b" stroke-width="2"/>
-        <rect x="36" y="28" width="72" height="8" rx="1" fill="#46524c" stroke="#18201b" stroke-width="2"/>
-        <rect x="44" y="36" width="44" height="5" rx="1" fill="#2c332f"/>
-        <rect x="64" y="35" width="18" height="9" rx="2" fill="#6b4425" stroke="#18201b" stroke-width="1.5"/>
-        <line x1="108" y1="30" x2="113" y2="30" stroke="${c}" stroke-width="2"/>
-      `);
-    }
-    if (wt === 'Sniper Rifle' || wt === 'DMR') {
-      return wrap(`
-        <path d="M10 39 L30 34 L38 40 L14 46 Z" fill="#424d46" stroke="#18201b" stroke-width="2"/>
-        <rect x="32" y="32" width="52" height="8" rx="1" fill="#3a453f" stroke="#18201b" stroke-width="2"/>
-        <path d="M35 40 L42 40 L38 54 L31 52 Z" fill="#2a322d" stroke="#18201b" stroke-width="1.5"/>
-        <rect x="84" y="34" width="32" height="4" fill="#202623"/>
-        <rect x="44" y="21" width="28" height="7" rx="3" fill="#262e2a" stroke="${c}" stroke-width="1.8"/>
-        <line x1="50" y1="28" x2="50" y2="32" stroke="#9aa6a0" stroke-width="2"/>
-        <line x1="66" y1="28" x2="66" y2="32" stroke="#9aa6a0" stroke-width="2"/>
-        <line x1="88" y1="38" x2="96" y2="49" stroke="#6d7a72" stroke-width="2"/>
-      `);
-    }
-    if (wt === 'SMG') {
-      return wrap(`
-        <rect x="26" y="26" width="52" height="13" rx="2" fill="#3c4641" stroke="#18201b" stroke-width="2"/>
-        <rect x="78" y="30" width="18" height="5" fill="#232a26"/>
-        <rect x="48" y="39" width="8" height="22" rx="1" fill="#242c28" stroke="#18201b" stroke-width="1.5"/>
-        <rect x="34" y="39" width="9" height="14" transform="rotate(-10 34 39)" fill="#525f58"/>
-        <line x1="20" y1="29" x2="26" y2="29" stroke="${c}" stroke-width="2.5"/>
-      `);
-    }
-    if (wt === 'LMG' || wt === 'Machine Gun') {
-      return wrap(`
-        <rect x="14" y="32" width="18" height="10" rx="2" fill="#524634" stroke="#18201b" stroke-width="2"/>
-        <rect x="32" y="27" width="58" height="15" rx="2" fill="#38423d" stroke="#18201b" stroke-width="2"/>
-        <path d="M36 42 L43 42 L40 56 L33 54 Z" fill="#2a322d" stroke="#18201b" stroke-width="1.5"/>
-        <rect x="90" y="30" width="24" height="6" fill="#202623"/>
-        <rect x="52" y="42" width="18" height="15" rx="2" fill="#4e5d38" stroke="${c}" stroke-width="1.6"/>
-        <line x1="86" y1="42" x2="94" y2="54" stroke="#9aa6a0" stroke-width="2"/>
-      `);
-    }
-    if (wt === 'Explosive') {
-      return wrap(`
-        <rect x="16" y="30" width="76" height="12" rx="2" fill="#4b5a3c" stroke="#18201b" stroke-width="2"/>
-        <path d="M92 26 L112 36 L92 46 Z" fill="#6b7f52" stroke="${c}" stroke-width="1.8"/>
-        <rect x="44" y="42" width="10" height="16" rx="2" fill="#3b2f26"/>
-        <rect x="64" y="42" width="8" height="14" rx="2" fill="#3b2f26"/>
-      `);
-    }
-    return wrap(`
-      <path d="M10 38 L28 31 L32 39 L12 47 Z" fill="#4d3d2f" stroke="#18201b" stroke-width="2"/>
-      <rect x="28" y="29" width="56" height="10" rx="1" fill="#38423d" stroke="#18201b" stroke-width="2"/>
-      <rect x="84" y="32" width="26" height="4" fill="#222925"/>
-      <path d="M31 39 L39 39 L35 55 L27 53 Z" fill="#2a322d" stroke="#18201b" stroke-width="1.8"/>
-      <rect x="39" y="39" width="11" height="7" rx="1" fill="none" stroke="#9aa6a0" stroke-width="1.6"/>
-      <path d="M55 39 L63 39 L68 57 L60 57 Z" fill="#28302c" stroke="#18201b" stroke-width="1.6"/>
-      <rect x="68" y="39" width="14" height="5" rx="1" fill="#4d3d2f" stroke="#18201b" stroke-width="1.4"/>
-      <rect x="40" y="24" width="18" height="5" rx="1" fill="${c}"/>
-    `);
+    const fallback = { Handgun:'m1911', Shotgun:'r870', SMG:'mp5', LMG:'m249', 'Machine Gun':'m2', 'Sniper Rifle':'m40', DMR:'m110', Explosive:'rpg7' };
+    const art = GUNS[card.id.slice(2)] || GUNS[fallback[card.weaponType] || 'ar15'];
+    return wrap(art.split('|').map(shape).join(''), '0 0 122 58');
   }
 
   function unitSVG(card) {
