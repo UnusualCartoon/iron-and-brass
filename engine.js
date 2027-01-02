@@ -11,17 +11,19 @@ const Engine = (() => {
   let hand = [], queue = [];
   let entities = [], bullets = [], bombs = [], fx = [];
   let towers = [];
-  let strikes = [], smokes = [];
+  let strikes = [], smokes = [], mode = 'standard';
   const has = (u, perk) => !!u.perks && u.perks.includes(perk);
   // Suppressed soldiers and targets inside smoke can't be aimed at from a distance
   const unseen = (s, t) => {
     const d = Math.hypot(t.x - s.x, t.y - s.y);
-    return blocked(s, t) || (d > 60 && grass.some(([x, y]) => Math.hypot(t.x - x, t.y - y) < 38)) || (has(t, 'quiet') && d > 110) || (d > 50 && !has(s, 'mask') && smokes.some(c => Math.hypot(t.x - c.x, t.y - c.y) < 60));
+    return blocked(s, t) || (d > 60 && t.unitClass === 'infantry' && !!roomAt(t)) || (d > 60 && grass.some(([x, y]) => Math.hypot(t.x - x, t.y - y) < 38)) || (has(t, 'quiet') && d > 110) || (d > 50 && !has(s, 'mask') && smokes.some(c => Math.hypot(t.x - c.x, t.y - c.y) < 60));
   };
   let mapId = 'grass', mapTrenches = [], crossings = null;
   const THEMES = {
     grass: null,
     snow: { water: '#0b2b45', shore: '#9fc4d6', land: '#dfe9ee', spot: 'rgba(140,170,190,0.35)' },
+    city: { water: '#173447', shore: '#c99a45', land: '#807663', spot: 'rgba(201,154,69,0.35)' },
+    ruins: { water: '#1c2f38', shore: '#55574f', land: '#8b8c85', spot: 'rgba(40,40,36,0.35)' },
     desert: { water: '#1d5560', shore: '#a9753f', land: '#d3ad6a', spot: 'rgba(130,90,40,0.28)' }
   };
 
@@ -32,9 +34,11 @@ const Engine = (() => {
     city: ['Brass Citadel', 'Three narrow bridges. Walls block ground fire.'],
     crater: ["Warlord's Front", 'Three lanes. Shell craters give cover.'],
     jungle: ['Jungle River', 'Troops in tall grass are hidden until enemies get close.'],
-    airfield: ['Airfield', 'No river and nowhere to hide.']
+    airfield: ['Airfield', 'No river and nowhere to hide.'],
+    ruins: ['Concrete Jungle', 'Infantry hide inside ruined rooms until enemies get close.']
   };
-  let mapPick = null, gaps = [], walls = [], grass = [];
+  let mapPick = null, lastMap = null, forced = null, gaps = [], walls = [], grass = [], rooms = [];
+  const roomAt = t => rooms.find(([x, y]) => Math.abs(t.x - x) < 30 && Math.abs(t.y - y) < 28);
   const blocked = (s, t) => walls.length && s.cardId && s.moveType !== 'air' && t.moveType !== 'air' && s.weaponType !== 'Mortar' &&
     walls.some(([x, y, w, h]) => [...Array(12).keys()].some(i => {
       const px = s.x + (t.x - s.x) * i / 12, py = s.y + (t.y - s.y) * i / 12;
@@ -45,7 +49,12 @@ const Engine = (() => {
     const pool = ['grass', 'snow', 'desert', 'city', 'crater'].slice(0, arenaIdx + 1);
     if (arenaIdx >= 1) pool.push('jungle');
     if (arenaIdx >= 2) pool.push('airfield');
-    if (!pool.includes(mapPick)) mapPick = pool[Math.floor(Math.random() * pool.length)];
+    if (arenaIdx >= 3) pool.push('ruins');
+    if (forced && pool.includes(forced)) mapPick = forced;
+    if (!pool.includes(mapPick)) {
+      const fresh = pool.filter(m => m !== lastMap);
+      mapPick = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
+    }
     mapId = mapPick;
     crossings = crossings || [BRIDGE_X1, BRIDGE_X2, CAUSEWAY_X1, CAUSEWAY_X2];
     // Frozen Pass has a single wide crossing in the middle, with open water on both sides
@@ -55,6 +64,11 @@ const Engine = (() => {
     gaps = mapId === 'city' ? [[122, 170], [236, 284], [350, 398]] : mapId === 'crater' ? [[110, 180], [225, 295], [340, 410]]
       : mapId === 'airfield' ? [[88, 432]] : [[BRIDGE_X1, BRIDGE_X2], [CAUSEWAY_X1, CAUSEWAY_X2]];
     walls = mapId === 'city' ? [[116, 268, 50, 10], [354, 268, 50, 10], [232, 246, 56, 10], [116, 444, 50, 10], [354, 444, 50, 10], [232, 466, 56, 10]] : [];
+    rooms = mapId === 'ruins' ? [[205, 252], [315, 252], [205, 468], [315, 468]] : [];
+    if (rooms.length) {
+      walls = [[92, 300, 30, 9], [400, 300, 30, 9], [92, 420, 30, 9], [400, 420, 30, 9]];
+      rooms.forEach(([x, y]) => walls.push([x - 36, y - 30, 8, 58], [x + 28, y - 30, 8, 58]));
+    }
     grass = mapId === 'jungle' ? [[115, 270], [260, 250], [405, 290], [120, 455], [265, 480], [400, 440]] : [];
   }
 
@@ -123,7 +137,8 @@ const Engine = (() => {
   }
 
   // Show the current arena's map behind the start screen
-  function preview(arenaIdx) {
+  function preview(arenaIdx, next) {
+    if (next) forced = next;
     if (!ctx || running) return MAPS[mapId];
     setMap(arenaIdx); drawStatic();
     return MAPS[mapId];
@@ -131,7 +146,8 @@ const Engine = (() => {
 
   function retreat() { if (running) endBattle(false); }
 
-  function start(playerDeckIds, avgPlayerLevel = 1, arenaIdx = 0) {
+  function start(playerDeckIds, avgPlayerLevel = 1, arenaIdx = 0, gameMode = 'standard') {
+    mode = gameMode;
     arena = GAME_DATA.arenas[arenaIdx];
     setMap(arenaIdx);
     strikes = [];
@@ -342,7 +358,7 @@ const Engine = (() => {
         id: Math.random().toString(36).slice(2),
         cardId: card.id, name: card.name, team,
         unitClass: card.unitClass, moveType: card.moveType,
-        dug: trenchAt({ unitClass: card.unitClass, team, x: x + (i - (n - 1) / 2) * 18, y }),
+        dug: trenchAt({ unitClass: card.unitClass, team, x: x + (i - (n - 1) / 2) * 18, y }) || (card.unitClass === 'infantry' && roomAt({ x, y }) ? { hp: 1 } : null),
         isCarrier: !!card.isCarrier, spawnCd: 6.0,
         isBomber: card.id === 'u_bomber',
         isHeli: card.id === 'u_heli',
@@ -706,8 +722,9 @@ const Engine = (() => {
   function buildEnemyDeck() {
     const ok = c => c && arena.rarities.includes(c.rarity);
     const shuffle = l => l.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-    const deck = DECKS[Math.floor(Math.random() * DECKS.length)].split(' ').map(id => GAME_DATA.allById[id]).filter(c => ok(c) && (c.type === 'Unit' || arena.level >= 2));
-    shuffle(GAME_DATA.units.filter(c => ok(c) && !deck.includes(c))).forEach(c => { if (deck.length < 8) deck.push(c); });
+    const preset = mode === 'random' ? [] : DECKS[Math.floor(Math.random() * DECKS.length)].split(' ');
+    const deck = preset.map(id => GAME_DATA.allById[id]).filter(c => ok(c) && (c.type === 'Unit' ? mode !== 'infantry' || c.unitClass === 'infantry' : mode !== 'infantry' && arena.level >= 2));
+    shuffle(GAME_DATA.units.filter(c => ok(c) && !deck.includes(c) && (mode !== 'infantry' || c.unitClass === 'infantry'))).forEach(c => { if (deck.length < 8) deck.push(c); });
     const s = shuffle(deck);
     aiHand = s.slice(0, 4); aiQueue = s.slice(4);
     aiStrikeCd = 12; aiVehicleCd = 0; aiNext = null;
@@ -793,7 +810,10 @@ const Engine = (() => {
           (u.heals === 'infantry' ? o.unitClass === 'infantry' : o.unitClass === 'vehicle' || o.isBuilding));
         const hurt = friends.filter(o => o.hp < o.maxHp);
         hurt.forEach(o => { if (Math.hypot(o.x - u.x, o.y - u.y) < (u.healRadius || 75)) o.hp = Math.min(o.maxHp, o.hp + (u.healRate || (u.heals === 'infantry' ? 40 : 55)) * dt); });
-        const buddy = (hurt.length ? hurt : friends).find(o => Math.hypot(o.x - u.x, o.y - u.y) < 220);
+        const dist = o => Math.hypot(o.x - u.x, o.y - u.y);
+        const keep = u.buddy && friends.includes(u.buddy) && dist(u.buddy) < 260 && (u.buddy.hp < u.buddy.maxHp || !hurt.length);
+        if (!keep) u.buddy = (hurt.length ? hurt : friends).filter(o => dist(o) < 220).sort((a, b) => dist(a) - dist(b))[0];
+        const buddy = u.buddy;
         const foe = findTarget(u);
         if (buddy && !(foe.target && foe.dist <= u.range)) {
           const d = Math.hypot(buddy.x - u.x, buddy.y - u.y);
@@ -991,7 +1011,9 @@ const Engine = (() => {
     running = false;
     cancelAnimationFrame(raf);
     if (win) Sound.victory(); else Sound.defeat();
+    lastMap = mapPick;
     mapPick = null;
+    forced = null;
     const rewards = UI.battleResult(win);
     document.getElementById('resultTitle').textContent = win ? 'VICTORY!' : 'DEFEAT';
     document.getElementById('resultSub').textContent = win ? 'Enemy command base neutralized.' : 'Your peninsula base fell.';
@@ -1115,9 +1137,28 @@ const Engine = (() => {
       ctx.fillStyle = '#454b50'; ctx.fillRect(226, 130, 68, 460);
       ctx.fillStyle = '#e8e4c8'; for (let y = 145; y < 580; y += 34) ctx.fillRect(257, y, 6, 18);
     }
+    rooms.forEach(([x, y]) => {
+      ctx.fillStyle = '#6f716c'; ctx.fillRect(x - 28, y - 30, 56, 58);
+      ctx.fillStyle = '#55574f'; [[-18, -16], [8, 4], [-6, 14], [14, -20]].forEach(([a, b]) => ctx.fillRect(x + a, y + b, 9, 6));
+    });
+    if (mapId === 'city') {
+      const gear = (x, y, r) => {
+        ctx.strokeStyle = '#c99a45'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.lineTo(x + Math.cos(a) * (r + 6), y + Math.sin(a) * (r + 6)); ctx.stroke(); }
+      };
+      gear(110, 190, 14); gear(410, 530, 14); gear(260, 285, 10); gear(260, 435, 10);
+      [[112, 120], [408, 120], [112, 600], [408, 600]].forEach(([x, y]) => {
+        [['#5a4320', 20], ['#b0852f', 15], ['#e8c56a', 7]].forEach(([c, r]) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); });
+      });
+      gaps.forEach(([l, r]) => {
+        ctx.fillStyle = '#c99a45'; ctx.fillRect(l, RIVER_TOP - 10, 5, RIVER_BOT - RIVER_TOP + 20); ctx.fillRect(r - 5, RIVER_TOP - 10, 5, RIVER_BOT - RIVER_TOP + 20);
+        for (let y = RIVER_TOP; y < RIVER_BOT; y += 16) { ctx.fillRect(l + 10, y, 4, 4); ctx.fillRect(r - 14, y, 4, 4); }
+      });
+    }
     walls.forEach(([x, y, w, hh]) => {
       ctx.fillStyle = '#2c2f2d'; ctx.fillRect(x, y + 3, w, hh + 2);
-      ctx.fillStyle = '#b08d57'; for (let i = 0; i < w - 4; i += 13) ctx.fillRect(x + i, y - 2, 11, hh);
+      if (mapId === 'ruins') { ctx.fillStyle = '#b9b8b0'; ctx.fillRect(x, y - 2, w, hh); ctx.fillStyle = '#6a6c66'; ctx.fillRect(x + w / 3, y + hh / 3, 4, 3); }
+      else { ctx.fillStyle = '#b08d57'; for (let i = 0; i < w - 4; i += 13) ctx.fillRect(x + i, y - 2, 11, hh); }
     });
     grass.forEach(([x, y]) => {
       for (let i = 0; i < 30; i++) {
@@ -1271,6 +1312,14 @@ const Engine = (() => {
         ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 7); ctx.moveTo(x - Math.cos(animTime * 25) * 5, y - Math.sin(animTime * 25) * 5); ctx.lineTo(x + Math.cos(animTime * 25) * 5, y + Math.sin(animTime * 25) * 5); ctx.stroke();
       });
       ctx.fillStyle = teamFill; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill();
+    } else if (u.cardId === 'u_mortar') {
+      ctx.fillStyle = '#33383a'; ctx.beginPath(); ctx.arc(-3, 0, 7, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#1b1f20'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(13, -8); ctx.moveTo(8, 0); ctx.lineTo(13, 8); ctx.stroke();
+      ctx.fillStyle = '#5c6b45'; ctx.fillRect(-4, -4, 19 - rec, 8); ctx.strokeRect(-4, -4, 19 - rec, 8);
+      [-13, 13].forEach(y => {
+        ctx.fillStyle = teamFill; ctx.strokeStyle = '#10161a'; ctx.beginPath(); ctx.arc(-6, y, 7, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#5c6b45'; ctx.beginPath(); ctx.arc(-6, y, 4, 0, 7); ctx.fill();
+      });
     } else if (u.cardId === 'u_aatruck') {
       // Six-wheel truck: cab in front, twin raised barrels on the flatbed
       ctx.fillStyle = '#111';

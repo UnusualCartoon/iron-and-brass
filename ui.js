@@ -69,6 +69,7 @@ const UI = (() => {
       cc: obj.claimedChecklist || {},
       ba: obj.bestArena || 0,
       tr: obj.trophies || 0,
+      nm: obj.nextMap || null,
       tk: obj.tech || 0,
       fg: obj.forge || null,
       dk: obj.decks || [],
@@ -96,6 +97,7 @@ const UI = (() => {
       seenCards: p.sc || {},
       claimedChecklist: p.cc || {},
       bestArena: p.ba || 0,
+      nextMap: p.nm || null,
       tech: p.tk || 0,
       forge: p.fg || null,
       decks: p.dk || [],
@@ -189,7 +191,8 @@ const UI = (() => {
 
   function getEquippedWeapon(unitId) {
     const lo = state.loadouts[unitId] || {};
-    return lo.weapon ? GAME_DATA.allById[lo.weapon] : null;
+    const id = lo.weapon || (state.owned[unitId] ? null : GAME_DATA.allById[unitId].defaultWeapon);
+    return id ? GAME_DATA.allById[id] : null;
   }
 
   // Every infantry unit starts with the same basic kit; a slot you emptied yourself stays empty
@@ -229,7 +232,7 @@ const UI = (() => {
     let rofMult = 1, healRate = 0, healRadius = 0;
     let weaponType = u.unitClass === 'vehicle' ? 'Cannon' : 'Rifle';
 
-    Object.values(lo).forEach(partId => {
+    [...(!lo.weapon && !state.owned[unitId] && u.defaultWeapon ? [u.defaultWeapon] : []), ...Object.values(lo)].forEach(partId => {
       const p = leveled(GAME_DATA.allById[partId]);
       if (!p) return;
       if (p.type === 'Weapon') {
@@ -867,18 +870,60 @@ const UI = (() => {
 
   const getGun = id => state.loadouts[id]?.weapon;
 
+  const MODES = {
+    standard: ['Standard', 'Your deck. Trophies and Victory Packs on the line.'],
+    random: ['Random', '8 random cards, even ones you don’t own. Coins only.'],
+    collection: ['Collection', '8 cards drawn from everything you own. Coins only.'],
+    infantry: ['Infantry', 'Foot soldiers only, for both sides. Coins only.']
+  };
+  let gameMode = 'standard';
+
+  function modeDeck() {
+    if (gameMode === 'standard') return state.deck;
+    const all = [...GAME_DATA.units, ...GAME_DATA.heals, ...GAME_DATA.manuals, ...GAME_DATA.buildings, ...GAME_DATA.traps];
+    let pool = gameMode === 'random' ? all : gameMode === 'infantry' ? GAME_DATA.units.filter(c => c.unitClass === 'infantry') : all.filter(c => state.owned[c.id] > 0);
+    // Infantry mode lends you soldiers if you own too few
+    if (gameMode === 'infantry' && pool.filter(c => state.owned[c.id] > 0).length >= 6) pool = pool.filter(c => state.owned[c.id] > 0);
+    // Weighted shuffle so a large pile of commons doesn't bury the rarer cards
+    const count = {};
+    pool.forEach(c => { count[c.rarity] = (count[c.rarity] || 0) + 1; });
+    const weight = c => gameMode === 'collection' ? { common: 4, rare: 3, epic: 2, legendary: 1 }[c.rarity] / count[c.rarity] : 1;
+    const order = pool.map(c => [Math.pow(Math.random(), 1 / weight(c)), c]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+    const units = order.filter(c => c.type === 'Unit').slice(0, 5);
+    return [...units, ...order.filter(c => !units.includes(c))].slice(0, 8).map(c => c.id);
+  }
+
   function showArena() {
     const box = document.getElementById('battleOverlay');
     if (!box) return;
     let el = document.getElementById('arenaLabel');
     if (!el) { el = document.createElement('div'); el.id = 'arenaLabel'; box.querySelector('.overlay-card').prepend(el); }
     const i = GAME_DATA.arenaFor(state.trophies), next = GAME_DATA.arenas[i + 1];
-    const map = Engine.preview(i);
-    el.innerHTML = `<h2>Arena ${i + 1}: ${GAME_DATA.arenas[i].name}</h2><p><strong>🏆 ${state.trophies || 0}</strong>${next ? ` · next arena at ${next.at}` : ''}</p><p><strong>${map?.[0] || ''}</strong></p><p>${map?.[1] || ''}</p><p class="muted">Destroy a side tower to deploy across on that side.</p>`;
+    const map = Engine.preview(i, state.nextMap);
+    let bar = document.getElementById('modeBar');
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'modeBar'; bar.className = 'pill-filter-bar';
+      el.after(bar);
+    }
+    bar.innerHTML = '';
+    Object.entries(MODES).forEach(([id, [name, text]]) => {
+      const btn = document.createElement('button');
+      btn.className = 'pill-btn' + (gameMode === id ? ' active' : '');
+      btn.textContent = name; btn.title = text;
+      btn.onclick = () => { gameMode = id; showArena(); };
+      bar.appendChild(btn);
+    });
+    el.innerHTML = `<h2>Arena ${i + 1}: ${GAME_DATA.arenas[i].name}</h2><p><strong>🏆 ${state.trophies || 0}</strong>${next ? ` · next arena at ${next.at}` : ''}</p><p><strong>${map?.[0] || ''}</strong></p><p>${map?.[1] || ''}</p><p class="muted">${MODES[gameMode][1]}</p><p class="muted">Destroy a side tower to deploy across on that side.</p>`;
   }
 
   // Updates trophies and coins after a battle and returns the result lines
   function battleResult(win) {
+    if (gameMode !== 'standard') {
+      const pay = win ? 120 : 0;
+      state.coins += pay; state.nextMap = null; save(); showArena();
+      return `<div><strong>+${pay}</strong> Coins (${MODES[gameMode][0]} mode)</div>`;
+    }
+    state.nextMap = null;
     const before = GAME_DATA.arenaFor(state.trophies);
     state.bestArena = Math.max(state.bestArena || 0, before);
     state.trophies = Math.max(0, (state.trophies || 0) + (win ? 30 : -15));
@@ -888,6 +933,9 @@ const UI = (() => {
     if (after > state.bestArena) {
       coins += 400 * after;
       state.bestArena = after;
+      const fresh = { 1: ['snow', 'Frozen Pass and Jungle River'], 2: ['desert', 'Desert Trenches and Airfield'], 3: ['city', 'Brass Citadel and Concrete Jungle'], 4: ['crater', "Warlord's Front"] }[after];
+      state.nextMap = fresh[0];
+      lines += `<div>New maps unlocked: <strong>${fresh[1]}</strong></div>`;
       lines += `<div><strong>New arena: ${GAME_DATA.arenas[after].name}!</strong> Includes a ${400 * after} coin bonus.</div>`;
     }
     state.coins += coins;
@@ -1303,12 +1351,12 @@ const UI = (() => {
     };
 
     document.getElementById('startBattleBtn').onclick = () => {
-      if (state.deck.length < 4) {
+      if (gameMode === 'standard' && state.deck.length < 4) {
         showToast('Add at least 4 cards to your Battle Deck before starting!');
         return;
       }
       document.body.classList.add('in-battle');
-      Engine.start(state.deck, getAverageDeckLevel(), GAME_DATA.arenaFor(state.trophies));
+      Engine.start(modeDeck(), getAverageDeckLevel(), GAME_DATA.arenaFor(state.trophies), gameMode);
     };
 
     const quit = document.createElement('button');

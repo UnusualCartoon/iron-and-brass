@@ -70,7 +70,8 @@ const Sprites = (() => {
       const gun = UI.getGun(card.id) || card.defaultWeapon;
       const art = GUNS[String(gun).slice(2)] || GUNS.ar15;
       const body = 'g a M3 57Q4 36 22 36Q40 36 41 57Z|n c 22 24 10|g a M9 23Q9 7 23 7Q36 7 36 23Z|d r 8 21 30 4'.split('|').map(shape).join('');
-      return wrap(`${body}<g transform="translate(26 10) scale(.8)">${art.split('|').map(shape).join('')}</g>`, '0 0 122 58');
+      const mate = card.id === 'u_mortar' ? `<g transform="translate(80 0)">${body}</g>` : '';
+      return wrap(`${body}${mate}<g transform="translate(26 10) scale(.8)">${art.split('|').map(shape).join('')}</g>`, '0 0 122 58');
     }
     if (ITEMS[card.id]) return wrap(ITEMS[card.id].split('|').map(shape).join(''), '0 0 122 58');
     const c = rColor[card.rarity] || '#ccc';
