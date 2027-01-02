@@ -261,6 +261,7 @@ const Engine = (() => {
         weaponType: stats.weaponType || (card.unitClass === 'vehicle' ? 'Cannon' : 'Rifle'),
         cd: 0, angle: team === 'player' ? -Math.PI / 2 : Math.PI / 2,
         recoil: 0,
+        weaponId: card.unitClass === 'vehicle' ? null : stats.weaponId,
         lane: x < W / 2 ? 'left' : 'right',
         r: card.id === 'u_htank' ? 21 : (card.unitClass === 'vehicle' ? 16 : 12)
       });
@@ -774,7 +775,13 @@ const Engine = (() => {
     }
   }
 
-  function drawGunSilhouette(wt, rec) {
+  function drawGunSilhouette(wt, rec, id) {
+    const img = id && Sprites.gunImage(id);
+    if (img && img.complete && img.naturalWidth) {
+      const w = wt === 'Handgun' ? 22 : 34;
+      ctx.drawImage(img, 3 - rec, -w * 0.24, w, w * 58 / 122);
+      return;
+    }
     ctx.fillStyle = '#202623';
     if (wt === 'Sniper Rifle' || wt === 'DMR') {
       // Long barrel + scope + bipod
@@ -910,7 +917,7 @@ const Engine = (() => {
       }
     } else {
       // Top-down .io Infantry with gun silhouette matching equipped weaponType
-      drawGunSilhouette(u.weaponType, rec);
+      drawGunSilhouette(u.weaponType, rec, u.weaponId);
       ctx.fillStyle = teamFill;
       ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();

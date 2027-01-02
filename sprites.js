@@ -204,7 +204,18 @@ const Sprites = (() => {
     `, '0 0 120 120');
   }
 
+  const images = {};
+  function gunImage(id) {
+    if (!images[id] && GUNS[id.slice(2)]) {
+      const svg = weaponSVG({ id }).replace('width="100%" height="100%"', 'width="244" height="116"');
+      images[id] = new Image();
+      images[id].src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+    return images[id];
+  }
+
   return {
+    gunImage,
     getCardSVG(card) {
       if (!card) return '';
       if (USE_CUSTOM_ASSETS) {

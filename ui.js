@@ -122,6 +122,7 @@ const UI = (() => {
   let currentPackCards = [];
   let barracksFilter = 'all';
   let armoryFilter = 'all';
+  let armorySort = 'type';
   let versionClicks = 0;
   let toastTimer = null;
 
@@ -178,6 +179,7 @@ const UI = (() => {
     let speed = u.baseSpeed || 44;
     let splash = u.splash || 0;
     let isExplosive = !!u.isExplosive;
+    let weaponId = null;
     let weaponType = u.unitClass === 'vehicle' ? 'Cannon' : 'Rifle';
 
     Object.values(lo).forEach(partId => {
@@ -190,6 +192,7 @@ const UI = (() => {
         splash = p.splash || 0;
         isExplosive = !!p.isExplosive || (p.splash || 0) > 0;
         weaponType = p.weaponType;
+        weaponId = p.id;
       } else {
         hp += p.hp || 0;
         def += p.def || 0;
@@ -204,7 +207,7 @@ const UI = (() => {
       }
     });
 
-    return {
+    return { weaponId,
       hp: Math.round(hp * mult),
       def: Math.round(def * mult),
       dmg: Math.round(dmg * mult),
@@ -317,7 +320,12 @@ const UI = (() => {
     Object.keys(state.owned)
       .map(cid => GAME_DATA.allById[cid])
       .filter(card => card && card.type !== 'Unit' && (filter === 'all' || card.type === filter))
-      .sort((a, b) => (typeOrder[a.type] || 99) - (typeOrder[b.type] || 99) || a.name.localeCompare(b.name))
+      .sort((a, b) => {
+        const rank = { legendary: 0, epic: 1, rare: 2, common: 3 };
+        const first = armorySort === 'rarity' ? rank[a.rarity] - rank[b.rarity]
+          : armorySort === 'copies' ? (state.owned[b.id] || 0) - (state.owned[a.id] || 0) : 0;
+        return first || (typeOrder[a.type] || 99) - (typeOrder[b.type] || 99) || a.name.localeCompare(b.name);
+      })
       .forEach(card => {
         grid.appendChild(renderCardEl(card, {
           hideDeck: true,
@@ -347,6 +355,16 @@ const UI = (() => {
     }
     box.appendChild(summary);
 
+    const ready = items.filter(it => (state.owned[it.id] || 0) > 0 && !state.claimedChecklist[it.id]).length;
+    if (ready) {
+      const all = document.createElement('button');
+      all.className = 'btn-accent';
+      all.style.gridColumn = '1 / -1';
+      all.textContent = `CLAIM ALL (${ready})`;
+      all.onclick = claimAllChecklist;
+      box.appendChild(all);
+    }
+
     items.forEach(it => {
       const got = (state.owned[it.id] || 0) > 0;
       const claimed = !!state.claimedChecklist[it.id];
@@ -359,6 +377,28 @@ const UI = (() => {
       }
       box.appendChild(el);
     });
+  }
+
+  function cycleArmorySort() {
+    const order = ['type', 'rarity', 'copies'];
+    armorySort = order[(order.indexOf(armorySort) + 1) % order.length];
+    document.getElementById('armorySortBtn').textContent = 'SORT: ' + armorySort.toUpperCase();
+    renderArmory();
+  }
+
+  function claimAllChecklist() {
+    if (!state.claimedChecklist) state.claimedChecklist = {};
+    const items = [...GAME_DATA.weapons, ...GAME_DATA.armor, ...GAME_DATA.vehicleParts]
+      .filter(it => (state.owned[it.id] || 0) > 0 && !state.claimedChecklist[it.id]);
+    if (!items.length) { showToast('Nothing to claim yet.'); return; }
+    items.forEach(it => { state.claimedChecklist[it.id] = true; });
+    state.coins += 25 * items.length;
+    state.scrap += 2 * items.length;
+    state.owned.i_scrap = state.scrap;
+    save();
+    Sound.flip('epic');
+    renderChecklist();
+    showToast(`Claimed +${25 * items.length} Coins & +${2 * items.length} Scrap!`);
   }
 
   function claimChecklistItem(id) {
@@ -956,7 +996,7 @@ const UI = (() => {
   return {
     openCardModal, closeLoadout, toggleDeckCurrent, upgradeCurrentCard,
     openPackModal, flipAllRevealed, closePackModal, craftWithScrap, toggleOddsBox,
-    switchTab, exportSave, importSave, resetSave, closeDebug, openChecklistModal, closeChecklistModal, claimChecklistItem, claimFullChecklistBonus,
+    switchTab, exportSave, importSave, resetSave, closeDebug, openChecklistModal, closeChecklistModal, claimChecklistItem, claimFullChecklistBonus, cycleArmorySort,
     computeUnitStats, getEquippedWeapon, getCardLevel,
     addCoins: (n) => { state.coins += n; save(); },
     addScrap: (n) => { state.scrap += n; state.owned.i_scrap = state.scrap; save(); },
