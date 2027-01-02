@@ -155,13 +155,51 @@ const UI = (() => {
   }
 
   function updateTopBar() {
-    document.getElementById('coinCount').textContent = state.coins;
-    document.getElementById('scrapCount').textContent = state.scrap;
-    document.getElementById('techCount').textContent = state.tech || 0;
-    document.getElementById('freePackCount').textContent = state.victoryPacks;
-    document.getElementById('victoryBtnCount').textContent = state.victoryPacks;
-    document.getElementById('deckCount').textContent = state.deck.length;
-    document.getElementById('deckCount').nextSibling.textContent = `/${state.deckSlot === 5 ? 8 : 6})`;
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    set('coinCount', state.coins);
+    set('scrapCount', state.scrap);
+    set('techCount', state.tech || 0);
+    set('freePackCount', state.victoryPacks);
+    set('victoryBtnCount', state.victoryPacks);
+    const dc = document.getElementById('deckCount');
+    const maxDeck = state.deckSlot === 5 ? 8 : 6;
+    if (dc) {
+      dc.textContent = state.deck.length;
+      if (dc.nextSibling) dc.nextSibling.textContent = `/${maxDeck})`;
+    }
+    const slotLabel = state.deckSlot === 5 ? 'Big Deck' : `Deck ${(state.deckSlot || 0) + 1}`;
+    set('hubDeckSub', `${slotLabel} · ${state.deck.length}/${maxDeck}`);
+
+    // Hub notification badges
+    const packBadge = document.getElementById('hubPackBadge');
+    if (packBadge) {
+      if ((state.victoryPacks || 0) > 0) {
+        packBadge.textContent = `${state.victoryPacks} FREE`;
+        packBadge.classList.remove('hidden');
+      } else {
+        packBadge.classList.add('hidden');
+      }
+    }
+    set('hubPackSub', (state.victoryPacks || 0) > 0 ? `${state.victoryPacks} Victory Pack${state.victoryPacks > 1 ? 's' : ''} ready` : 'Supply Drops');
+
+    const barracksBadge = document.getElementById('hubBarracksBadge');
+    if (barracksBadge) {
+      const deployables = [...GAME_DATA.units, ...GAME_DATA.buildings, ...GAME_DATA.traps, ...GAME_DATA.manuals, ...GAME_DATA.heals];
+      const hasUpg = deployables.some(c => state.owned[c.id] && canUpgrade(c.id));
+      barracksBadge.classList.toggle('hidden', !hasUpg);
+    }
+
+    const armoryBadge = document.getElementById('hubArmoryBadge');
+    if (armoryBadge) {
+      const items = [...GAME_DATA.weapons, ...GAME_DATA.armor, ...GAME_DATA.vehicleParts];
+      const unclaimed = items.filter(it => (state.owned[it.id] || 0) > 0 && !(state.claimedChecklist && state.claimedChecklist[it.id])).length;
+      if (unclaimed > 0) {
+        armoryBadge.textContent = `${unclaimed} CLAIM`;
+        armoryBadge.classList.remove('hidden');
+      } else {
+        armoryBadge.classList.add('hidden');
+      }
+    }
   }
 
   function getCardLevel(cardId) { return state.levels[cardId] || 1; }
@@ -897,26 +935,123 @@ const UI = (() => {
   }
 
   function showArena() {
-    const box = document.getElementById('battleOverlay');
-    if (!box) return;
-    let el = document.getElementById('arenaLabel');
-    if (!el) { el = document.createElement('div'); el.id = 'arenaLabel'; box.querySelector('.overlay-card').prepend(el); }
-    const i = GAME_DATA.arenaFor(state.trophies), next = GAME_DATA.arenas[i + 1];
+    const i = GAME_DATA.arenaFor(state.trophies);
+    const cur = GAME_DATA.arenas[i];
+    const next = GAME_DATA.arenas[i + 1];
     const map = Engine.preview(i, state.nextMap);
-    let bar = document.getElementById('modeBar');
-    if (!bar) {
-      bar = document.createElement('div'); bar.id = 'modeBar'; bar.className = 'pill-filter-bar';
-      el.after(bar);
+    const trophies = state.trophies || 0;
+
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    set('hubArenaNum', `ARENA ${i + 1}`);
+    set('hubArenaName', cur.name);
+    set('hubTrophyCount', trophies);
+
+    const fill = document.getElementById('hubArenaProgFill');
+    if (next) {
+      const span = Math.max(1, next.at - cur.at);
+      const pct = Math.max(0, Math.min(100, ((trophies - cur.at) / span) * 100));
+      if (fill) fill.style.width = `${pct}%`;
+      set('hubArenaNext', `${next.at - trophies} 🏆 to ${next.name}`);
+    } else {
+      if (fill) fill.style.width = '100%';
+      set('hubArenaNext', 'Max Arena Reached');
     }
-    bar.innerHTML = '';
-    Object.entries(MODES).forEach(([id, [name, text]]) => {
+
+    set('hubMapName', `Map: ${map?.[0] || cur.name}`);
+    set('hubMapDesc', map?.[1] || '');
+    set('hubModeSub', MODES[gameMode][0]);
+    set('hubModeChip', `MODE: ${MODES[gameMode][0].toUpperCase()} · 1v1 ▾`);
+  }
+
+  function selectTeamSize(size) {
+    Sound.click();
+    if (size === '1v1') {
+      document.getElementById('vs1v1Btn')?.classList.add('active');
+    }
+  }
+
+  function openGamemodeModal() {
+    Sound.click();
+    const list = document.getElementById('gamemodeList');
+    if (!list) return;
+    const rewardTag = {
+      standard: '🏆 Trophies + Pack',
+      random: '📦 Victory Pack',
+      shared: '📦 Victory Pack',
+      big: '🪙 Coins Only',
+      infantry: '🪙 Coins Only'
+    };
+    list.innerHTML = '';
+    Object.entries(MODES).forEach(([id, [name, desc]]) => {
       const btn = document.createElement('button');
-      btn.className = 'pill-btn' + (gameMode === id ? ' active' : '');
-      btn.textContent = name; btn.title = text;
-      btn.onclick = () => { gameMode = id; showArena(); };
-      bar.appendChild(btn);
+      btn.type = 'button';
+      btn.className = 'mode-pick-card' + (gameMode === id ? ' active' : '');
+      btn.innerHTML = `
+        <div>
+          <div class="mode-pick-name">${name}</div>
+          <div class="mode-pick-desc">${desc}</div>
+        </div>
+        <span class="mode-pick-tag">${rewardTag[id] || ''}</span>
+      `;
+      btn.onclick = () => {
+        Sound.click();
+        gameMode = id;
+        showArena();
+        closeGamemodeModal();
+        showToast(`Gamemode set to ${name}`);
+      };
+      list.appendChild(btn);
     });
-    el.innerHTML = `<h2>Arena ${i + 1}: ${GAME_DATA.arenas[i].name}</h2><p><strong>🏆 ${state.trophies || 0}</strong>${next ? ` · next arena at ${next.at}` : ''}</p><p><strong>${map?.[0] || ''}</strong></p><p>${map?.[1] || ''}</p><p class="muted">${MODES[gameMode][1]}</p><p class="muted">Destroy a side tower to deploy across on that side.</p>`;
+    const m = document.getElementById('gamemodeModal');
+    if (m) { m.classList.remove('hidden'); m.style.display = 'flex'; }
+  }
+
+  function closeGamemodeModal() {
+    const m = document.getElementById('gamemodeModal');
+    if (m) { m.classList.add('hidden'); m.style.display = ''; }
+  }
+
+  function openComingSoon(feature) {
+    Sound.click();
+    const title = document.getElementById('soonTitle');
+    const sub = document.getElementById('soonSub');
+    const body = document.getElementById('soonBody');
+    if (!body) return;
+    if (feature === 'missions') {
+      title.textContent = 'FIELD MISSIONS';
+      sub.textContent = 'Daily & Weekly Operations — Coming Soon';
+      body.innerHTML = `
+        <p class="muted">Complete tactical objectives in battle to earn bonus Coins, Scrap, Tech Points, and Supply Packs.</p>
+        <div class="soon-list">
+          <div class="soon-row"><div><strong>Frontline Push</strong>Destroy 5 enemy side towers</div><span class="soon-pill">LOCKED</span></div>
+          <div class="soon-row"><div><strong>Heavy Metal</strong>Destroy 12 enemy vehicles</div><span class="soon-pill">LOCKED</span></div>
+          <div class="soon-row"><div><strong>Field Commander</strong>Win 3 matches in any gamemode</div><span class="soon-pill">LOCKED</span></div>
+        </div>`;
+    } else if (feature === 'multiplayer') {
+      title.textContent = 'MULTIPLAYER';
+      sub.textContent = 'Online PvP & Private Matches — Coming Soon';
+      body.innerHTML = `
+        <p class="muted">Face off against real commanders in live matches or challenge friends with a room code.</p>
+        <div class="soon-list">
+          <div class="soon-row"><div><strong>Quick Match (1v1)</strong>Ranked trophy battles against live players</div><span class="soon-pill">COMING SOON</span></div>
+          <div class="soon-row"><div><strong>Private Room Code</strong>Host a custom match with a friend</div><span class="soon-pill">COMING SOON</span></div>
+        </div>`;
+    } else {
+      title.textContent = '2v2 CO-OP';
+      sub.textContent = 'Team Battles — Coming Soon';
+      body.innerHTML = `
+        <p class="muted">Team up with a partner for chaotic 2v2 peninsula assaults with shared lanes and combined decks.</p>
+        <div class="soon-list">
+          <div class="soon-row"><div><strong>2v2 Skirmish</strong>Pair up with an ally against two commanders</div><span class="soon-pill">COMING SOON</span></div>
+        </div>`;
+    }
+    const m = document.getElementById('comingSoonModal');
+    if (m) { m.classList.remove('hidden'); m.style.display = 'flex'; }
+  }
+
+  function closeComingSoon() {
+    const m = document.getElementById('comingSoonModal');
+    if (m) { m.classList.add('hidden'); m.style.display = ''; }
   }
 
   // Updates trophies and coins after a battle and returns the result lines
@@ -1129,6 +1264,10 @@ const UI = (() => {
   function switchTab(tabName) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tabName));
+    document.body.classList.toggle('in-subview', tabName !== 'arena');
+    const setBtn = document.getElementById('settingsNavBtn');
+    if (setBtn) setBtn.classList.toggle('active', tabName === 'settings');
+    if (tabName === 'arena') { showArena(); updateTopBar(); }
     if (tabName === 'barracks') renderBarracks();
     if (tabName === 'armory') renderArmory();
   }
@@ -1399,6 +1538,7 @@ const UI = (() => {
 
   return {
     getThrowable, openCardModal, closeLoadout, toggleDeckCurrent, upgradeCurrentCard,
+    selectTeamSize, openGamemodeModal, closeGamemodeModal, openComingSoon, closeComingSoon,
     openPackModal, flipAllRevealed, closePackModal, craftWithScrap, getGun, toggleOddsBox, openPacks, openPackOdds, battleResult,
     switchTab, exportSave, importSave, resetSave, closeDebug, openChecklistModal, closeChecklistModal, claimChecklistItem, claimFullChecklistBonus, cycleArmorySort,
     computeUnitStats, getEquippedWeapon, getCardLevel,
