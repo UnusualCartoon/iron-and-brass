@@ -92,7 +92,7 @@ const GAME_DATA = {
     { id: 't_hedgehog', name: 'Anti-Tank Hedgehog', type: 'Trap', cost: 2, rarity: 'rare', hp: 520, dmg: 25, radius: 26, blockVehicle: true }
   ],
   buildings: [
-    { id: 'b_oil', name: 'Oil Rig', type: 'Building', cost: 3, rarity: 'rare', hp: 360, regenBoost: 0.35, range: 0, dmg: 0, rof: 9 },
+    { id: 'b_oil', name: 'Oil Rig', type: 'Building', cost: 3, rarity: 'rare', hp: 360, regenBoost: 0.15, range: 0, dmg: 0, rof: 9 },
     { id: 'b_mgnest', name: 'MG Nest', type: 'Building', cost: 3, rarity: 'common', hp: 420, dmg: 18, rof: 0.32, range: 155 },
     { id: 'b_turret', name: 'Auto Turret', type: 'Building', cost: 4, rarity: 'rare', hp: 500, dmg: 34, rof: 0.55, range: 175 },
     { id: 'b_sniper', name: 'Sniper Tower', type: 'Building', cost: 4, rarity: 'epic', hp: 440, dmg: 92, rof: 1.8, range: 260, isSniper: true },
@@ -206,6 +206,11 @@ const GAME_DATA = {
       slots: ['shells', 'sight', 'plating']
     },
     {
+      id: 'u_kamikaze', name: 'Suicide Drone', type: 'Unit', unitClass: 'vehicle', moveType: 'air',
+      cost: 3, rarity: 'rare', baseHp: 90, baseSpeed: 110, baseDmg: 190, baseRof: 1, baseRange: 20, splash: 40, kamikaze: true,
+      slots: ['sight', 'mount']
+    },
+    {
       id: 'u_drone', name: 'Recon Drone', type: 'Unit', unitClass: 'vehicle', moveType: 'air',
       cost: 2, rarity: 'rare', baseHp: 140, baseSpeed: 76, baseDmg: 18, baseRof: 0.48, baseRange: 135,
       slots: ['sight', 'mount']
@@ -248,7 +253,7 @@ GAME_DATA.packPools = {
 GAME_DATA.rarityWeight = function(card) {
   const baseW = card.rarity === 'legendary' ? 6 : card.rarity === 'epic' ? 18 : card.rarity === 'rare' ? 38 : 75;
   const highDmgPenalty = (card.dmg || card.baseDmg || 0) >= 95 ? 0.75 : 1.0;
-  const specialPenalty = card.id === 'u_minigun' ? 0.85 : 1.0;
+  const specialPenalty = GAME_DATA.boosted?.has(card.id) ? 3 : 1.0;
   return Math.max(2, Math.round(baseW * highDmgPenalty * specialPenalty));
 };
 

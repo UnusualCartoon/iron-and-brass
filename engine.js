@@ -186,8 +186,12 @@ const Engine = (() => {
       }
       spawnUnit(card, 'player', x, y);
     } else if (card.type === 'Building' || card.type === 'Trap') {
-      if (y < 360 || x < WATER_LEFT_X + 10 || x > WATER_RIGHT_X - 10) {
-        flashHint('Deploy buildings & traps on your side of the peninsula!');
+      if (card.regenBoost && entities.filter(o => o.team === 'player' && o.regenBoost > 0 && o.hp > 0).length >= 2) {
+        flashHint('Only 2 Oil Rigs at a time!');
+        return;
+      }
+      if (y < (getForwardZone(x < W / 2 ? 'left' : 'right') ? 240 : 410) || (y > RIVER_TOP - 6 && y < RIVER_BOT + 6) || x < WATER_LEFT_X + 10 || x > WATER_RIGHT_X - 10) {
+        flashHint('Destroy that side tower to build across the river!');
         return;
       }
       spawnBuildingOrTrap(card, 'player', x, y);
@@ -224,8 +228,9 @@ const Engine = (() => {
     } else if (ap > 0) {
       armor = armor * (1 - ap);
     }
-    if (trenchAt(target)) rawDmg *= 0.5;
-    const reduced = Math.max(2, rawDmg - armor);
+    if (opts.share) armor *= opts.share;
+    if (trenchAt(target)) rawDmg *= isExplosive ? 0.75 : 0.5;
+    const reduced = Math.max(opts.share ? 1 : 2, rawDmg - armor);
     target.hp -= reduced;
   }
 
@@ -277,6 +282,9 @@ const Engine = (() => {
         isHeli: card.id === 'u_heli',
         isJet: card.id === 'u_jet',
         isWarship: card.id === 'u_warship',
+        kamikaze: !!card.kamikaze,
+        throwType: card.id === 'u_grenadier' ? (team === 'player' ? UI.getThrowable() : arena.level >= 3 ? 'frag' : null) : null,
+        throwCd: 2, throwMult: team === 'player' ? 1 + (UI.getCardLevel(card.id) - 1) * 0.12 : scale,
         x: x + (i - (n - 1) / 2) * 18, y,
         hp: stats.hp, maxHp: stats.hp, dmg: stats.dmg, rof: stats.rof,
         range: stats.range, speed: stats.speed, splash: stats.splash || 0,
@@ -349,6 +357,15 @@ const Engine = (() => {
     shooter.angle = ang;
     shooter.recoil = 4;
     const muzzleDist = shooter.r + 8;
+    if (weaponType === 'Shotgun') {
+      for (let i = -2; i <= 2; i++) {
+        const a = ang + i * 0.11;
+        bullets.push({ x: shooter.x + Math.cos(a) * muzzleDist, y: shooter.y + Math.sin(a) * muzzleDist, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300,
+          angle: a, team: shooter.team, dmg: dmg / 5, share: 0.2, splash: 0, isExplosive: false, ap: 0, life: 0.45, r: 2.5, color: '#fff1b0' });
+      }
+      Sound.shot(weaponType);
+      return;
+    }
     const sx = shooter.x + Math.cos(ang) * muzzleDist;
     const sy = shooter.y + Math.sin(ang) * muzzleDist;
     const isHeavy = isExplosive || splash > 0 || weaponType === 'Cannon' || weaponType === 'Explosive';
@@ -356,8 +373,8 @@ const Engine = (() => {
     const ap = isSniper ? 0.85 : (weaponType === 'Machine Gun' ? 0.25 : 0);
     bullets.push({
       x: sx, y: sy,
-      vx: Math.cos(ang) * (isSniper ? 520 : isHeavy ? 265 : 350),
-      vy: Math.sin(ang) * (isSniper ? 520 : isHeavy ? 265 : 350),
+      vx: Math.cos(ang) * (isSniper ? 520 : isHeavy ? 210 : 350),
+      vy: Math.sin(ang) * (isSniper ? 520 : isHeavy ? 210 : 350),
       angle: ang,
       team: shooter.team,
       dmg,
@@ -374,7 +391,7 @@ const Engine = (() => {
   function findTarget(u) {
     let best = null, bestDist = 9999;
     entities.forEach(e => {
-      if (e.team === u.team || e.hp <= 0 || e.isTrap) return;
+      if (e.team === u.team || e.hp <= 0 || e.isTrap || e.away > 0) return;
       const d = Math.hypot(e.x - u.x, e.y - u.y);
       if (d < bestDist) { bestDist = d; best = e; }
     });
@@ -404,9 +421,37 @@ const Engine = (() => {
     }
   }
 
+  // Bombing runs: fly straight over, leave the map, then come back from a side at a new target
+  function flyBomber(u, dt) {
+    const foes = [...entities.filter(o => o.team !== u.team && o.hp > 0 && !o.isTrap && !(o.away > 0) && o.moveType !== 'air'),
+      ...towers.filter(t => t.team !== u.team && t.alive)];
+    const pick = () => foes[Math.floor(Math.random() * foes.length)];
+    const aim = t => { u.angle = Math.atan2(t.y - u.y, t.x - u.x); u.flying = true; };
+    u.cd = Math.max(0, u.cd);
+    if (u.away > 0) {
+      u.away -= dt;
+      const t = pick();
+      if (u.away <= 0 && t) {
+        u.x = Math.random() < 0.5 ? -30 : W + 30;
+        u.y = Math.max(40, Math.min(H - 40, t.y + Math.random() * 160 - 80));
+        aim(t);
+      }
+      return;
+    }
+    if (!u.flying) { const t = pick(); if (!t) return; aim(t); }
+    u.x += Math.cos(u.angle) * u.speed * 1.6 * dt;
+    u.y += Math.sin(u.angle) * u.speed * 1.6 * dt;
+    if (u.cd <= 0 && foes.some(t => Math.hypot(t.x - u.x, t.y - u.y) < 45)) {
+      u.cd = u.rof;
+      bombs.push({ x: u.x, y: u.y, timer: 0.55, maxTimer: 0.55, team: u.team, dmg: u.dmg, splash: u.splash || 54 });
+      Sound.shot('Bomb');
+    }
+    if (u.x < -40 || u.x > W + 40 || u.y < -40 || u.y > H + 40) { u.away = 1.2; u.flying = false; u.x = -999; }
+  }
+
   function moveUnit(u, targetObj, dist, dt) {
     if (u.isBuilding || u.isTrap || u.speed <= 0) return;
-    if (u.dug && u.dug.hp > 0) return;
+    if (u.dug && u.dug.hp > 0 && !(targetObj && dist < 190)) return;
 
     // Anti-tank hedgehog slows/blocks vehicles
     if (u.unitClass === 'vehicle' && u.moveType === 'ground') {
@@ -526,6 +571,8 @@ const Engine = (() => {
     entities.forEach(u => {
       u.cd = Math.max(0, u.cd - dt);
       u.recoil = Math.max(0, (u.recoil || 0) - dt * 18);
+      if (u.stun > 0) { u.stun -= dt; return; }
+      if (u.isBomber) { flyBomber(u, dt); return; }
 
       // Land Mine proximity detonation
       if (u.isTrap && !u.blockVehicle && u.hp > 0) {
@@ -566,6 +613,23 @@ const Engine = (() => {
         return;
       }
 
+      if (u.kamikaze && target) {
+        if (dist <= u.r + (target.r || 36)) {
+          Sound.shot('Explosive');
+          fx.push({ x: u.x, y: u.y, r: u.splash, maxR: u.splash, life: 0.42, color: '#ff7043', fill: true });
+          applySplash(u.x, u.y, u.splash, u.dmg, u.team, { isExplosive: true });
+          u.hp = 0;
+        } else moveUnit(u, target, dist, dt);
+        return;
+      }
+      if (u.throwType && target) {
+        u.throwCd -= dt;
+        if (u.throwCd <= 0 && dist <= 140) {
+          u.throwCd = 6;
+          bombs.push({ x: target.x, y: target.y, timer: 0.6, maxTimer: 0.6, team: u.team, kind: u.throwType,
+            dmg: Math.round(70 * u.throwMult), splash: u.throwType === 'flash' ? 65 : 60 });
+        }
+      }
       if (target && dist <= u.range && u.dmg > 0) {
         if (u.cd <= 0) {
           u.cd = u.rof;
@@ -598,6 +662,7 @@ const Engine = (() => {
         }
       }
       if (hit) {
+        if (b.share) { applyDamage(hit, b.dmg, { share: b.share }); return false; }
         if (b.splash > 0) {
           fx.push({ x: b.x, y: b.y, r: b.splash, maxR: b.splash, life: 0.25, color: '#ffaa44', fill: true });
           applySplash(b.x, b.y, b.splash, b.dmg, b.team, { isExplosive: true });
@@ -614,7 +679,15 @@ const Engine = (() => {
       bm.timer -= dt;
       if (bm.timer <= 0) {
         Sound.shot('Explosive');
-        fx.push({ x: bm.x, y: bm.y, r: bm.splash, maxR: bm.splash, life: 0.42, color: '#ff7043', fill: true });
+        fx.push({ x: bm.x, y: bm.y, r: bm.splash, maxR: bm.splash, life: 0.42, color: bm.kind === 'flash' ? '#ffffff' : '#ff7043', fill: true });
+        if (bm.kind === 'flash') {
+          entities.forEach(o => { if (o.team !== bm.team && !o.isBuilding && !o.isTrap && Math.hypot(o.x - bm.x, o.y - bm.y) <= bm.splash) o.stun = 2; });
+          return false;
+        }
+        if (bm.kind === 'frag') {
+          entities.forEach(o => { if (o.team !== bm.team && o.hp > 0 && o.moveType !== 'air' && Math.hypot(o.x - bm.x, o.y - bm.y) <= bm.splash) applyDamage(o, bm.dmg * (o.unitClass === 'infantry' ? 1.5 : 0.4), { isExplosive: true }); });
+          return false;
+        }
         applySplash(bm.x, bm.y, bm.splash, bm.dmg, bm.team, { isExplosive: true });
         return false;
       }
@@ -748,13 +821,14 @@ const Engine = (() => {
     ctx.moveTo(374, 150); ctx.lineTo(374, 570);
     ctx.stroke();
 
-    if (getForwardZone('left')) {
-      ctx.fillStyle = 'rgba(240,200,105,0.14)';
-      ctx.fillRect(WATER_LEFT_X, 240, W / 2 - WATER_LEFT_X, 170);
-    }
-    if (getForwardZone('right')) {
-      ctx.fillStyle = 'rgba(240,200,105,0.14)';
-      ctx.fillRect(W / 2, 240, WATER_RIGHT_X - W / 2, 170);
+    if (selectedHandIdx >= 0) {
+      ctx.save(); ctx.setLineDash([6, 8]); ctx.strokeStyle = 'rgba(245,205,112,0.6)'; ctx.lineWidth = 2;
+      ['left', 'right'].forEach(side => {
+        const x1 = side === 'left' ? WATER_LEFT_X + 14 : W / 2 + 6, x2 = side === 'left' ? W / 2 - 6 : WATER_RIGHT_X - 14;
+        const y = getForwardZone(side) ? 240 : 410;
+        ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+      });
+      ctx.restore();
     }
 
     ctx.fillStyle = '#73563a';
@@ -1051,6 +1125,11 @@ const Engine = (() => {
 
     bullets.forEach(b => {
       ctx.save();
+      if (b.isExplosive) {
+        ctx.fillStyle = 'rgba(255,170,68,0.5)'; ctx.beginPath(); ctx.arc(b.x - Math.cos(b.angle) * 9, b.y - Math.sin(b.angle) * 9, 4, 0, 7); ctx.fill();
+        ctx.translate(b.x, b.y); ctx.rotate(b.angle); ctx.fillStyle = '#ffd36b'; ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(0, 0, 8, 4.5, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); return;
+      }
       ctx.strokeStyle = b.color;
       ctx.lineWidth = b.r;
       ctx.lineCap = 'round';

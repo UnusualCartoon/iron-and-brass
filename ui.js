@@ -69,6 +69,8 @@ const UI = (() => {
       cc: obj.claimedChecklist || {},
       ba: obj.bestArena || 0,
       tr: obj.trophies || 0,
+      dk: obj.decks || [],
+      ds: obj.deckSlot || 0,
       cf: obj.claimedFullChecklist ? 1 : 0
     };
   }
@@ -92,6 +94,8 @@ const UI = (() => {
       seenCards: p.sc || {},
       claimedChecklist: p.cc || {},
       bestArena: p.ba || 0,
+      decks: p.dk || [],
+      deckSlot: p.ds || 0,
       trophies: Math.max(0, Math.floor(p.tr || 0)),
       claimedFullChecklist: !!p.cf
     };
@@ -175,7 +179,7 @@ const UI = (() => {
     const u = GAME_DATA.allById[unitId];
     if (!u || u.unitClass !== 'infantry') return;
     const lo = state.loadouts[unitId] || (state.loadouts[unitId] = {});
-    if (!lo.weapon) { lo.weapon = u.defaultWeapon; state.owned[u.defaultWeapon] = state.owned[u.defaultWeapon] || 1; }
+    if (!lo.weapon && state.owned[unitId]) { lo.weapon = u.defaultWeapon; state.owned[u.defaultWeapon] = state.owned[u.defaultWeapon] || 1; }
     Object.entries({ helmet: 'a_h1', vest: 'a_v1', boots: 'a_b1' }).forEach(([slot, id]) => {
       state.owned[id] = state.owned[id] || 1;
       if (lo[slot] === undefined) lo[slot] = id;
@@ -309,6 +313,22 @@ const UI = (() => {
   function renderBarracks() {
     const deckEl = document.getElementById('activeDeckStrip');
     deckEl.innerHTML = '';
+    let bar = document.getElementById('deckSlots');
+    if (!bar) { bar = document.createElement('div'); bar.id = 'deckSlots'; bar.className = 'pill-filter-bar'; bar.style.marginBottom = '10px'; deckEl.before(bar); }
+    bar.innerHTML = '';
+    for (let i = 0; i < 5; i++) {
+      const btn = document.createElement('button');
+      btn.className = 'pill-btn' + (i === (state.deckSlot || 0) ? ' active' : '');
+      btn.textContent = 'Deck ' + (i + 1);
+      btn.onclick = () => {
+        state.decks = state.decks || [];
+        state.decks[state.deckSlot || 0] = [...state.deck];
+        state.deckSlot = i;
+        state.deck = (state.decks[i] || []).filter(id => state.owned[id] > 0);
+        save(); renderBarracks();
+      };
+      bar.appendChild(btn);
+    }
     state.deck.forEach(cid => {
       const card = GAME_DATA.allById[cid];
       if (!card) return;
@@ -512,6 +532,18 @@ const UI = (() => {
       if (card.unitClass === 'infantry' && !state.loadouts[cardId].weapon && card.defaultWeapon) {
         state.loadouts[cardId].weapon = card.defaultWeapon;
       }
+      if (cardId === 'u_grenadier') {
+        const row = document.createElement('div');
+        row.className = 'pill-filter-bar';
+        [['frag', 'Frag grenade: hurts infantry'], ['flash', 'Flashbang: 2s stun']].forEach(([id, text]) => {
+          const btn = document.createElement('button');
+          btn.className = 'pill-btn' + (getThrowable() === id ? ' active' : '');
+          btn.textContent = text;
+          btn.onclick = () => { state.loadouts.u_grenadier.throwable = id; save(); openCardModal(cardId); };
+          row.appendChild(btn);
+        });
+        slotsEl.appendChild(row);
+      }
       card.slots.forEach(slot => {
         const grp = document.createElement('div');
         grp.className = 'slot-group';
@@ -698,6 +730,7 @@ const UI = (() => {
     }
     save();
 
+    setBoost();
     currentPackCards = GAME_DATA.rollPack(tier);
     currentPackCards.forEach(pick => {
       state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
@@ -747,6 +780,7 @@ const UI = (() => {
 
   function openPackOdds(tier) {
     const names = { standard: 'Standard', tactical: 'Tactical', elite: 'Elite', victory: 'Victory' };
+    setBoost();
     const slots = GAME_DATA.packSlots(tier);
     const rarity = {}, type = {};
     slots.forEach(rows => rows.forEach(({ c, p }) => {
@@ -848,6 +882,7 @@ const UI = (() => {
   }
 
   function craftWithScrap() {
+    setBoost();
     if (state.scrap < 10) { showToast('Need 10 Scrap Metal (destroy enemy vehicles in Arena!).'); return; }
     state.scrap -= 10;
     const pool = [...GAME_DATA.weapons, ...GAME_DATA.vehicleParts, ...GAME_DATA.armor];
@@ -868,21 +903,28 @@ const UI = (() => {
     if (tabName === 'armory') renderArmory();
   }
 
-  function exportSave() {
+  const pipe = (bytes, stream) => new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer().then(x => new Uint8Array(x));
+
+  async function exportSave() {
     const box = document.getElementById('saveTransferBox');
-    if (box) box.value = encodeSaveString(state);
-    showToast('Save JSON exported to box below.');
+    if (!box) return;
+    const packed = await pipe(JSON.stringify(compactPayload(state)), new CompressionStream('deflate-raw'));
+    box.value = 'IBZ:' + btoa(String.fromCharCode(...packed));
+    showToast('Save code exported to box below.');
   }
 
-  function importSave() {
-    const box = document.getElementById('saveTransferBox');
-    if (!box || !box.value.trim()) { showToast('Paste save JSON first.'); return; }
+  async function importSave() {
+    const code = document.getElementById('saveTransferBox')?.value.trim();
+    if (!code) { showToast('Paste a save code first.'); return; }
     try {
-      state = decodeSaveString(box.value.trim());
-      save(); renderBarracks(); renderArmory();
+      if (code.startsWith('IBZ:')) {
+        const bytes = Uint8Array.from(atob(code.slice(4)), ch => ch.charCodeAt(0));
+        state = expandPayload(JSON.parse(new TextDecoder().decode(await pipe(bytes, new DecompressionStream('deflate-raw')))));
+      } else state = decodeSaveString(code);
+      save(); renderBarracks(); renderArmory(); showArena();
       showToast('Save loaded!');
     } catch (_) {
-      showToast('Invalid save JSON.');
+      showToast('Invalid save code.');
     }
   }
 
@@ -893,7 +935,62 @@ const UI = (() => {
     showToast('Save deleted and reset to default.');
   }
 
+  function setBoost() {
+    GAME_DATA.boosted = new Set(GAME_DATA.units.filter(c => !state.owned[c.id] && c.onlyWeapons?.some(w => state.owned[w] > 0)).map(c => c.id));
+  }
+  function getThrowable() { return state.loadouts.u_grenadier?.throwable || 'frag'; }
+
+  function buildDebugTools() {
+    const body = document.querySelector('#debugModal .workbench-body');
+    if (!body || document.getElementById('dbgTools')) return;
+    const box = document.createElement('div');
+    box.id = 'dbgTools';
+    const opts = list => list.map(v => `<option>${v}</option>`).join('');
+    box.innerHTML = ['coins', 'scrap', 'trophies'].map(k => `<div class="filter-row"><input type="number" min="0" id="dbg_${k}" placeholder="${k}"><button class="btn-accent" data-set="${k}">SET ${k.toUpperCase()}</button></div>`).join('') +
+      `<button class="btn-primary" id="dbgOpen">CARDS</button><div id="dbgCards" hidden>
+        <input id="dbgSearch" placeholder="Search cards">
+        <select id="dbgRarity">${opts(['All rarities', 'common', 'rare', 'epic', 'legendary'])}</select>
+        <select id="dbgType">${opts(['All types', ...new Set(Object.values(GAME_DATA.allById).map(GAME_DATA.cardGroup))])}</select>
+        <div id="dbgList"></div></div>`;
+    body.prepend(box);
+    const $ = id => document.getElementById(id);
+    const list = () => {
+      const q = $('dbgSearch').value.toLowerCase(), r = $('dbgRarity').value, t = $('dbgType').value;
+      $('dbgList').innerHTML = Object.values(GAME_DATA.allById)
+        .filter(c => c.type !== 'Item' && c.name.toLowerCase().includes(q) && (r === 'All rarities' || c.rarity === r) && (t === 'All types' || GAME_DATA.cardGroup(c) === t))
+        .map(c => `<div class="stat-row" data-id="${c.id}"><span>${c.name} ×${state.owned[c.id] || 0}, Lv.${getCardLevel(c.id)}</span><span>
+          <button class="icon-btn" data-a="qty" data-d="-1">−</button><button class="icon-btn" data-a="qty" data-d="1">+</button>
+          <button class="icon-btn" data-a="lvl" data-d="-1">Lv−</button><button class="icon-btn" data-a="lvl" data-d="1">Lv+</button></span></div>`).join('');
+    };
+    box.oninput = e => { if (e.target.closest('#dbgCards')) list(); };
+    box.onclick = e => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const k = btn.dataset.set, id = btn.closest('[data-id]')?.dataset.id, d = Number(btn.dataset.d);
+      if (btn.id === 'dbgOpen') { $('dbgCards').hidden = !$('dbgCards').hidden; list(); return; }
+      if (k) {
+        const raw = $('dbg_' + k).value;
+        if (raw === '') return;
+        state[k] = Math.max(0, Math.floor(Number(raw)));
+        if (k === 'scrap') state.owned.i_scrap = state.scrap;
+        showArena(); showToast(`${k} set to ${state[k]}`);
+      } else if (btn.dataset.a === 'lvl') {
+        state.levels[id] = Math.max(1, getCardLevel(id) + d);
+      } else if (id) {
+        state.owned[id] = Math.max(0, (state.owned[id] || 0) + d);
+        if (!state.owned[id]) {
+          delete state.owned[id];
+          state.deck = state.deck.filter(x => x !== id);
+          Object.values(state.loadouts).forEach(lo => Object.keys(lo).forEach(s => { if (lo[s] === id) lo[s] = ''; }));
+        }
+      }
+      save(); renderBarracks(); renderArmory();
+      if (id) list();
+    };
+  }
+
   function openDebug() {
+    buildDebugTools();
     try {
       const wrap = document.getElementById('debugCardControls');
       if (wrap) {
@@ -1062,7 +1159,7 @@ const UI = (() => {
   window.addEventListener('DOMContentLoaded', init);
 
   return {
-    openCardModal, closeLoadout, toggleDeckCurrent, upgradeCurrentCard,
+    getThrowable, openCardModal, closeLoadout, toggleDeckCurrent, upgradeCurrentCard,
     openPackModal, flipAllRevealed, closePackModal, craftWithScrap, toggleOddsBox, openPackOdds, battleResult,
     switchTab, exportSave, importSave, resetSave, closeDebug, openChecklistModal, closeChecklistModal, claimChecklistItem, claimFullChecklistBonus, cycleArmorySort,
     computeUnitStats, getEquippedWeapon, getCardLevel,
