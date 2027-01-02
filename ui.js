@@ -69,6 +69,8 @@ const UI = (() => {
       cc: obj.claimedChecklist || {},
       ba: obj.bestArena || 0,
       tr: obj.trophies || 0,
+      tk: obj.tech || 0,
+      fg: obj.forge || null,
       dk: obj.decks || [],
       ds: obj.deckSlot || 0,
       cf: obj.claimedFullChecklist ? 1 : 0
@@ -94,6 +96,8 @@ const UI = (() => {
       seenCards: p.sc || {},
       claimedChecklist: p.cc || {},
       bestArena: p.ba || 0,
+      tech: p.tk || 0,
+      forge: p.fg || null,
       decks: p.dk || [],
       deckSlot: p.ds || 0,
       trophies: Math.max(0, Math.floor(p.tr || 0)),
@@ -170,11 +174,12 @@ const UI = (() => {
     const lvl = getCardLevel(cardId);
     const card = GAME_DATA.allById[cardId];
     const price = { common: 1, rare: 1.5, epic: 2, legendary: 3 }[card.rarity] || 1;
-    if (isGear(card)) return { copies: lvl + 1, coins: lvl >= 5 ? Infinity : [30, 60, 100, 160][lvl - 1] * price };
-    return { copies: lvl + 1, coins: lvl * 100 * price };
+    if (isGear(card)) return { copies: lvl + 1, coins: lvl >= 5 ? Infinity : [30, 60, 100, 160][lvl - 1] * price * (lvl === 4 ? 2 : 1), tech: lvl === 4 ? 8 * price : 0 };
+    return { copies: lvl + 1, coins: lvl * 100 * price * (lvl === 4 ? 2 : 1), tech: lvl === 4 ? 8 * price : 0 };
   }
 
   function canUpgrade(cardId) {
+    if ((getUpgradeReq(cardId).tech || 0) > (state.tech || 0)) return false;
     const card = GAME_DATA.allById[cardId];
     if (!card || card.type === 'Item') return false;
     const req = getUpgradeReq(cardId);
@@ -276,7 +281,9 @@ const UI = (() => {
     const inDeck = state.deck.includes(card.id);
     const lvl = getCardLevel(card.id);
     const mult = 1 + (lvl - 1) * 0.12;
-    div.className = `game-card ${card.rarity} ${inDeck && !opts.hideDeck ? 'in-deck' : ''}`;
+    const tiers = ['common', 'rare', 'epic', 'legendary', 'legendary mythic'];
+    const look = getCardLevel(card.id) >= 5 ? tiers[tiers.indexOf(card.rarity) + 1] : card.rarity;
+    div.className = `game-card ${look} ${inDeck && !opts.hideDeck ? 'in-deck' : ''}`;
     const qty = state.owned[card.id] || 0;
     const isNew = !state.seenCards[card.id];
     const upgradable = !isGear(card) && canUpgrade(card.id);
@@ -697,20 +704,21 @@ const UI = (() => {
     if (!btn || !currentCardId) return;
     const req = getUpgradeReq(currentCardId);
     const qty = state.owned[currentCardId] || 0;
-    btn.textContent = req.coins === Infinity ? 'MAX LEVEL' : `UPGRADE (${qty}/${req.copies} copies, ${req.coins}¢)`;
+    btn.textContent = req.coins === Infinity ? 'MAX LEVEL' : `UPGRADE (${qty}/${req.copies} copies, ${req.coins}¢${req.tech ? `, ${req.tech} Tech: ASCEND` : ''})`;
     btn.disabled = !canUpgrade(currentCardId);
   }
 
   function upgradeCurrentCard() {
     if (!currentCardId || !canUpgrade(currentCardId)) {
       const req = getUpgradeReq(currentCardId);
-      showToast(`Need ${req.copies} copies and ${req.coins} Coins.`);
+      showToast(`Need ${req.copies} copies, ${req.coins} Coins${req.tech ? ` and ${req.tech} Tech Points` : ''}.`);
       return;
     }
     const req = getUpgradeReq(currentCardId);
     state.owned[currentCardId] = (state.owned[currentCardId] || 0) - (req.copies - 1);
     state.coins -= req.coins;
     state.levels[currentCardId] = getCardLevel(currentCardId) + 1;
+    state.tech = (state.tech || 0) - (req.tech || 0) + getCardLevel(currentCardId);
     save();
     Sound.flip('rare');
     const card = GAME_DATA.allById[currentCardId];
@@ -903,18 +911,61 @@ const UI = (() => {
   }
 
   function craftWithScrap() {
-    setBoost();
-    if (state.scrap < 10) { showToast('Need 10 Scrap Metal (destroy enemy vehicles in Arena!).'); return; }
-    state.scrap -= 10;
-    const pool = [...GAME_DATA.weapons, ...GAME_DATA.vehicleParts, ...GAME_DATA.armor, ...GAME_DATA.throwables];
-    const pick = GAME_DATA.pickWeightedCard(pool);
-    state.owned[pick.id] = (state.owned[pick.id] || 0) + 1;
-        if (pick.unitClass === 'infantry' && pick.defaultWeapon && !state.owned[pick.defaultWeapon]) {
-          state.owned[pick.defaultWeapon] = 1;
-        }
-    checkCollectorRewards();
-    save(); renderArmory(); Sound.flip(pick.rarity);
-    showToast(`Forged: ${pick.name} (${pick.rarity.toUpperCase()})!`);
+    const f = state.forge = state.forge || { max: 1 };
+    const gear = [...GAME_DATA.weapons, ...GAME_DATA.vehicleParts, ...GAME_DATA.armor, ...GAME_DATA.throwables];
+    const done = Object.values(state.levels).reduce((n, l) => n + l - 1, 0);
+    const off = Math.min(40, done * 2);
+    const techFor = c => Math.ceil(({ common: 5, rare: 12, epic: 25, legendary: 60 }[c.rarity]) * (1 - off / 100));
+    let m = document.getElementById('forgeModal');
+    if (!m) { m = document.createElement('div'); m.id = 'forgeModal'; m.className = 'modal'; m.style.zIndex = 150; document.body.appendChild(m); }
+    const btn = (act, text, ok = true) => `<button class="btn-accent" style="width:100%;margin:4px 0" data-act="${act}" ${ok ? '' : 'disabled'}>${text}</button>`;
+    const have = (scrap, tech) => state.scrap >= scrap && (state.tech || 0) >= tech;
+    const picked = gear.find(c => c.id === f.pick) || gear[0];
+    m.innerHTML = `<div class="modal-backdrop" data-act="close"></div>
+      <div class="workbench-sheet" style="position:relative;max-height:85vh;overflow-y:auto;padding:16px;width:min(92vw,380px)">
+        <h2>The Forge</h2><p class="muted">Scrap ${state.scrap} · Tech Points ${state.tech || 0} · Coins ${state.coins}<br>Upgrading cards earns Tech Points.</p>
+        ${[1, 2, 3].filter(n => n <= f.max).map(n => btn('any:' + n, `FORGE ×${n} (${10 * n} Scrap)`, have(10 * n, 0))).join('')}
+        ${f.max < 3 ? btn('buy:max', `UNLOCK ×${f.max + 1} (${f.max === 1 ? 200 : 500}¢)`) : ''}
+        <h3>By type</h3>
+        ${f.type ? ['Weapon', 'Armor', 'Vehicle Part', 'Throwable'].map(t => btn('type:' + t, `${t} (10 Scrap, 2 Tech)`, have(10, 2))).join('') : btn('buy:type', 'UNLOCK (400¢)')}
+        <h3>Specific item</h3>
+        ${f.target ? `<select id="forgePick" style="width:100%;padding:8px">${gear.map(c => `<option value="${c.id}" ${c === picked ? 'selected' : ''}>${c.name} (${c.rarity})</option>`).join('')}</select>
+          ${btn('target', `FORGE (20 Scrap, ${techFor(picked)} Tech)`, have(20, techFor(picked)))}<p class="muted">Upgrade discount: ${off}%</p>` : btn('buy:target', 'UNLOCK (800¢)')}
+        ${btn('close', 'CLOSE')}
+      </div>`;
+    m.onchange = ev => { f.pick = ev.target.value; craftWithScrap(); };
+    m.onclick = ev => {
+      const el = ev.target.closest('[data-act]');
+      if (!el || el.disabled) return;
+      const [act, arg] = el.dataset.act.split(':');
+      if (act === 'close') { m.remove(); return; }
+      setBoost();
+      const give = list => {
+        const c = GAME_DATA.pickWeightedCard(list);
+        state.owned[c.id] = (state.owned[c.id] || 0) + 1;
+        return c;
+      };
+      let got = [];
+      if (act === 'buy') {
+        const cost = arg === 'max' ? (f.max === 1 ? 200 : 500) : arg === 'type' ? 400 : 800;
+        if (state.coins < cost) { showToast(`Need ${cost} Coins.`); return; }
+        state.coins -= cost;
+        if (arg === 'max') f.max++; else f[arg] = true;
+      } else if (act === 'any') {
+        state.scrap -= 10 * arg;
+        for (let i = 0; i < Number(arg); i++) got.push(give(gear));
+      } else if (act === 'type') {
+        state.scrap -= 10; state.tech -= 2;
+        got = [give(gear.filter(c => c.type === arg))];
+      } else {
+        state.scrap -= 20; state.tech -= techFor(picked);
+        got = [give([picked])];
+      }
+      state.owned.i_scrap = state.scrap;
+      checkCollectorRewards(); save(); renderArmory();
+      if (got.length) { Sound.flip(got[0].rarity); showToast('Forged: ' + got.map(c => c.name).join(', ')); }
+      craftWithScrap();
+    };
   }
 
   function switchTab(tabName) {

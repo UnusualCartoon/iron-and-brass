@@ -113,7 +113,7 @@ const GAME_DATA = {
     },
     {
       id: 'u_grenadier', name: 'Grenadier', type: 'Unit', unitClass: 'infantry', moveType: 'ground',
-      cost: 4, rarity: 'common', baseHp: 240, baseSpeed: 42, count: 1,
+      cost: 5, rarity: 'common', baseHp: 240, baseSpeed: 42, count: 1,
       allowedWeaponTypes: ['Explosive'], defaultWeapon: 'w_m79',
       slots: ['weapon', 'helmet', 'vest', 'boots']
     },
@@ -197,7 +197,7 @@ const GAME_DATA = {
     },
     {
       id: 'u_jet', name: 'Fighter Jet', type: 'Unit', unitClass: 'vehicle', moveType: 'air',
-      cost: 5, rarity: 'epic', baseHp: 320, baseSpeed: 88, baseDmg: 52, baseRof: 0.7, baseRange: 175,
+      cost: 4, rarity: 'epic', baseHp: 320, baseSpeed: 88, baseDmg: 52, baseRof: 0.7, baseRange: 175,
       slots: ['barrel', 'sight']
     },
     {

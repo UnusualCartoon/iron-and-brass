@@ -119,9 +119,9 @@ const Engine = (() => {
 
   function cycleHand(idx) {
     const used = hand[idx];
-    const next = queue.shift() || used;
-    hand[idx] = next;
-    queue.push(used);
+    const capped = id => GAME_DATA.allById[id]?.regenBoost && entities.filter(o => o.team === 'player' && o.regenBoost > 0 && o.hp > 0).length >= 3;
+    const i = queue.findIndex(id => !capped(id));
+    if (i >= 0) { hand[idx] = queue.splice(i, 1)[0]; queue.push(used); }
     selectedHandIdx = -1;
     renderHand();
   }
@@ -206,11 +206,13 @@ const Engine = (() => {
       }
       spawnUnit(card, 'player', x, y);
     } else if (card.type === 'Building' || card.type === 'Trap') {
-      if (card.regenBoost && entities.filter(o => o.team === 'player' && o.regenBoost > 0 && o.hp > 0).length >= 2) {
-        flashHint('Only 2 Oil Rigs at a time!');
+      if (card.regenBoost && entities.filter(o => o.team === 'player' && o.regenBoost > 0 && o.hp > 0).length >= 3) {
+        flashHint('Only 3 Oil Rigs at a time!');
         return;
       }
-      if (y < (getForwardZone(x < W / 2 ? 'left' : 'right') ? 240 : 410) || (y > RIVER_TOP - 6 && y < RIVER_BOT + 6) || x < WATER_LEFT_X + 10 || x > WATER_RIGHT_X - 10) {
+      const wet = card.regenBoost && y > RIVER_TOP && (x < WATER_LEFT_X - 8 || x > W - WATER_LEFT_X + 8 ||
+        (y < RIVER_BOT && !(x > BRIDGE_X1 - 15 && x < BRIDGE_X2 + 15) && !(x > CAUSEWAY_X1 - 15 && x < CAUSEWAY_X2 + 15)));
+      if (!wet && (y < (getForwardZone(x < W / 2 ? 'left' : 'right') ? 240 : 410) || (y > RIVER_TOP - 6 && y < RIVER_BOT + 6) || x < WATER_LEFT_X + 10 || x > WATER_RIGHT_X - 10)) {
         flashHint('Destroy that side tower to build across the river!');
         return;
       }
@@ -373,6 +375,14 @@ const Engine = (() => {
     });
   }
 
+  const isGround = s => s.moveType === 'ground' || s.moveType === 'water';
+  const hidden = (from, t) => trenchAt(t) && Math.hypot(t.x - from.x, t.y - from.y) > 70;
+  function shoot(shooter, ...args) {
+    const n = bullets.length;
+    fireBullet(shooter, ...args);
+    if (isGround(shooter)) bullets.slice(n).forEach(b => { b.from = { x: shooter.x, y: shooter.y }; });
+  }
+
   function fireBullet(shooter, target, dmg, splash, weaponType, isExplosive = false) {
     const ang = Math.atan2(target.y - shooter.y, target.x - shooter.x);
     shooter.angle = ang;
@@ -505,7 +515,6 @@ const Engine = (() => {
     if (u.moveType === 'water') {
       tx = u.lane === 'left' ? 38 : W - 38;
       ty = u.team === 'player' ? 120 : 600;
-      if (targetObj && dist < u.range + 30) ty = u.y;
     } else if (u.moveType === 'ground') {
       const needsCross = (u.team === 'player' && u.y > RIVER_TOP + 6) || (u.team === 'enemy' && u.y < RIVER_BOT - 6);
       if (needsCross) {
@@ -651,10 +660,10 @@ const Engine = (() => {
             dmg: Math.round(u.throwType.dmg * u.throwMult), splash: u.throwType.radius });
         }
       }
-      if (target && dist <= u.range * (onHill(u) ? 1.3 : 1) && u.dmg > 0) {
+      if (target && dist <= u.range * (onHill(u) ? 1.3 : 1) && u.dmg > 0 && !(isGround(u) && hidden(u, target))) {
         if (u.cd <= 0) {
           u.cd = u.rof;
-          fireBullet(u, target, u.dmg, u.splash, u.weaponType, u.isExplosive);
+          shoot(u, target, u.dmg, u.splash, u.weaponType, u.isExplosive);
         } else {
           u.angle = Math.atan2(target.y - u.y, target.x - u.x);
         }
@@ -683,6 +692,7 @@ const Engine = (() => {
         }
       }
       if (hit) {
+        if (b.from && hidden(b.from, hit)) return true;
         if (b.share) { applyDamage(hit, b.dmg, { share: b.share }); return false; }
         if (b.splash > 0) {
           fx.push({ x: b.x, y: b.y, r: b.splash, maxR: b.splash, life: 0.25, color: '#ffaa44', fill: true });
@@ -740,7 +750,7 @@ const Engine = (() => {
         t.angle = Math.atan2(best.y - t.y, best.x - t.x);
         if (t.cd <= 0) {
           t.cd = t.rof;
-          fireBullet({ x: t.x, y: t.y, r: 16, team: t.team, isSniper: t.isSniper }, best, t.dmg, 0, t.isSniper ? 'Sniper Rifle' : 'Rifle');
+          shoot({ x: t.x, y: t.y, r: 16, team: t.team, isSniper: t.isSniper }, best, t.dmg, 0, t.isSniper ? 'Sniper Rifle' : 'Rifle');
         }
       }
     });
@@ -844,7 +854,7 @@ const Engine = (() => {
     ctx.lineWidth = 28;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    if (mapId === 'snow') [144, 374].forEach(x => { ctx.moveTo(x, 150); ctx.lineTo(260, RIVER_TOP - 10); ctx.moveTo(x, 570); ctx.lineTo(260, RIVER_BOT + 10); });
+    if (mapId === 'snow') [144, 374].forEach(x => { ctx.moveTo(x, 150); ctx.lineTo(260, RIVER_TOP - 10); ctx.moveTo(x, 570); ctx.lineTo(260, RIVER_BOT + 10); ctx.strokeStyle = 'rgba(120,150,170,0.22)'; });
     else { ctx.moveTo(144, 150); ctx.lineTo(144, 570); ctx.moveTo(374, 150); ctx.lineTo(374, 570); }
     ctx.stroke();
 
@@ -872,8 +882,11 @@ const Engine = (() => {
 
     if (mapId === 'snow') {
       const cy = (RIVER_TOP + RIVER_BOT) / 2;
-      ['#b7cbd6', '#cfdee6', '#e6eff3', '#ffffff'].forEach((col, i) => {
-        ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(W / 2, cy - i * 4, 66 - i * 14, 58 - i * 13, 0, 0, 7); ctx.fill();
+      const blob = (rx, ry, dy, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(W / 2, cy + dy, rx, ry, 0, 0, 7); ctx.fill(); };
+      blob(62, 52, 5, 'rgba(40,70,90,0.35)'); blob(60, 50, 0, '#c3d5df'); blob(44, 35, -3, '#d3e1e9'); blob(26, 20, -5, '#e3edf2');
+      [[-44, -18], [40, -24], [48, 14], [-38, 24]].forEach(([x, y]) => {
+        ctx.fillStyle = '#2f5b4a'; ctx.beginPath(); ctx.moveTo(W / 2 + x, cy + y - 13); ctx.lineTo(W / 2 + x + 7, cy + y + 5); ctx.lineTo(W / 2 + x - 7, cy + y + 5); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(W / 2 + x, cy + y - 13); ctx.lineTo(W / 2 + x + 3, cy + y - 5); ctx.lineTo(W / 2 + x - 3, cy + y - 5); ctx.fill();
       });
     }
     mapTrenches.forEach(t => { ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(-Math.PI / 2); drawBuildingUnique({ cardId: 'b_trench' }); ctx.restore(); });

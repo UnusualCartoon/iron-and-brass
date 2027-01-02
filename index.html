@@ -741,6 +741,7 @@ body.in-battle .overlay-card { max-height: 100%; overflow-y: auto; }
 }
 #dbgTools input, #dbgTools select { background:#0d1310; color:#fff; border:1px solid var(--border); border-radius:8px; padding:8px; margin:3px 0; max-width:100%; }
 #debugModal .workbench-body { max-height:70vh; overflow-y:auto; display:block !important; }
+.game-card.mythic { --hi:#ffd0d0; --tier:#ff3b5c; --lo:#5b0630; --stars:"★★★★★"; }
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap">
 </head>
@@ -751,7 +752,7 @@ body.in-battle .overlay-card { max-height: 100%; overflow-y: auto; }
       <div class="brand">
         <div class="brand-badge">I&amp;B</div>
         <div>
-          <div class="brand-title">IRON &amp; BRASS <span id="versionTrigger" class="brand-ver">v0.11.3</span></div>
+          <div class="brand-title">IRON &amp; BRASS <span id="versionTrigger" class="brand-ver">v0.11.4</span></div>
           <div class="brand-sub">Tactical Deckbuilder</div>
         </div>
       </div>
@@ -950,7 +951,7 @@ body.in-battle .overlay-card { max-height: 100%; overflow-y: auto; }
             <p class="muted">Browse every unlocked weapon, armor piece, vehicle part, heal, building, and item. Spend Scrap Metal to forge a random part.</p>
           </div>
           <div class="filter-row">
-            <button class="btn-accent" id="craftBtn" onclick="UI.craftWithScrap()">FORGE PART (10 Scrap)</button>
+            <button class="btn-accent" id="craftBtn" onclick="UI.craftWithScrap()">OPEN FORGE</button>
             <button class="icon-btn" onclick="UI.openChecklistModal()">CHECKLIST</button>
             <button class="icon-btn" id="armorySortBtn" onclick="UI.cycleArmorySort()">SORT: TYPE</button>
             <div class="pill-filter-bar" id="armoryFilterBar">
@@ -1125,10 +1126,10 @@ body.in-battle .overlay-card { max-height: 100%; overflow-y: auto; }
       </div>
   </div>
 
-  <script src="data.js?v=11.3"></script>
-  <script src="sound.js?v=11.3"></script>
-  <script src="sprites.js?v=11.3"></script>
-  <script src="engine.js?v=11.3"></script>
-  <script src="ui.js?v=11.3"></script>
+  <script src="data.js?v=11.4"></script>
+  <script src="sound.js?v=11.4"></script>
+  <script src="sprites.js?v=11.4"></script>
+  <script src="engine.js?v=11.4"></script>
+  <script src="ui.js?v=11.4"></script>
 </body>
 </html>
