@@ -797,7 +797,14 @@ const UI = (() => {
       return { c, isNew };
     });
     checkCollectorRewards(); save();
-    reveal(cards, false);
+    const stacked = {};
+    cards.filter(x => x.c.rarity === 'common').forEach(x => {
+      const s = stacked[x.c.id] || (stacked[x.c.id] = { c: x.c, isNew: x.isNew, qty: 0 });
+      s.qty++;
+    });
+    const low = Object.values(stacked), high = cards.filter(x => x.c.rarity !== 'common');
+    if (!low.length) reveal(high, false);
+    else reveal(low, false, high.length ? () => reveal(high, false) : null);
   }
 
   function halfCard(c, extra) {
@@ -805,7 +812,7 @@ const UI = (() => {
   }
 
   // Shows new cards. Packs keep epics and legendaries face down; the forge flips each in turn.
-  function reveal(cards, forging) {
+  function reveal(cards, forging, next) {
     const m = document.createElement('div');
     m.className = 'modal';
     m.style.zIndex = 200;
@@ -813,17 +820,17 @@ const UI = (() => {
     m.innerHTML = `<div class="modal-backdrop"></div><div class="workbench-sheet reveal">
       ${forging ? '<div class="anvil"><i>🔨</i><span>✨</span><div></div></div>' : ''}
       <div class="half-grid">${cards.map(({ c, isNew }, i) => {
-        const hide = !forging && (c.rarity === 'epic' || c.rarity === 'legendary');
-        return `<div class="flip ${hide ? 'hide ' + c.rarity : ''}" style="animation-delay:${wait + i * (forging ? 0.45 : 0.07)}s">${halfCard(c, isNew ? 'NEW!' : '×' + state.owned[c.id])}</div>`;
+        const hide = !forging && c.rarity !== 'common';
+        return `<div class="flip ${hide ? 'hide ' + c.rarity : ''}" style="animation-delay:${wait + i * (forging ? 0.45 : 0.07)}s">${halfCard(c, isNew ? 'NEW!' : '×' + (cards[i].qty || state.owned[c.id]))}</div>`;
       }).join('')}</div>
       <button class="btn-primary" style="width:100%"></button></div>`;
     const btn = m.querySelector('button');
-    const label = () => { btn.textContent = m.querySelector('.hide') ? 'REVEAL ALL' : 'DONE'; };
+    const label = () => { btn.textContent = m.querySelector('.hide') ? 'REVEAL ALL' : next ? 'NEXT' : 'DONE'; };
     const skip = () => { m.querySelector('.anvil')?.remove(); m.querySelectorAll('.flip').forEach(el => { el.style.animationDelay = '0s'; }); };
     m.onclick = ev => {
       const hidden = ev.target.closest('.hide');
       if (ev.target === btn) {
-        if (!m.querySelector('.hide')) { m.remove(); return; }
+        if (!m.querySelector('.hide')) { m.remove(); next?.(); return; }
         skip(); m.querySelectorAll('.hide').forEach(el => el.classList.remove('hide'));
       } else if (hidden) { hidden.classList.remove('hide'); Sound.flip('legendary'); }
       else if (forging) skip();
@@ -840,10 +847,15 @@ const UI = (() => {
     const box = document.getElementById('battleOverlay');
     if (!box) return;
     let el = document.getElementById('arenaLabel');
-    if (!el) { el = document.createElement('div'); el.id = 'arenaLabel'; box.prepend(el); }
+    if (!el) { el = document.createElement('div'); el.id = 'arenaLabel'; box.querySelector('.overlay-card').prepend(el); }
     const i = GAME_DATA.arenaFor(state.trophies), next = GAME_DATA.arenas[i + 1];
     Engine.preview(i);
-    el.innerHTML = `<h2>Arena ${i + 1}: ${GAME_DATA.arenas[i].name}</h2><p>🏆 ${state.trophies || 0}${next ? ` (next arena at ${next.at})` : ''}</p>`;
+    const about = [
+      'Two lanes: a bridge on the left and a stone causeway on the right.',
+      'One wide crossing in the middle with open water on both sides. Ground troops on the hill get extra range.',
+      'Two crossings with trenches already dug. Either side can take cover in them.'
+    ][i] || 'Two lanes: a bridge on the left and a stone causeway on the right.';
+    el.innerHTML = `<h2>Arena ${i + 1}: ${GAME_DATA.arenas[i].name}</h2><p><strong>🏆 ${state.trophies || 0}</strong>${next ? ` · next arena at ${next.at}` : ''}</p><p>${about}</p><p class="muted">Destroy a side tower to deploy across on that side.</p>`;
   }
 
   // Updates trophies and coins after a battle and returns the result lines

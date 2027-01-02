@@ -437,6 +437,8 @@ const Engine = (() => {
   function shoot(shooter, ...args) {
     const n = bullets.length;
     fireBullet(shooter, ...args);
+    const aa = airFactor(shooter);
+    bullets.slice(n).forEach(b => { b.aa = aa; });
     bullets.slice(n).filter(b => b.isExplosive).forEach(b => fx.push({ x: b.x, y: b.y, r: 9, maxR: 13, life: 0.12, color: '#ffd66b', fill: true }));
     if (isGround(shooter)) bullets.slice(n).forEach(b => { b.from = { x: shooter.x, y: shooter.y }; });
   }
@@ -477,10 +479,43 @@ const Engine = (() => {
     if (Math.random() < 0.45) Sound.shot(weaponType);
   }
 
+  // Share of damage a shooter does to aircraft. 1 means it is a real anti-air counter.
+  function airFactor(s) {
+    if (!s.cardId || s.isBuilding || s.moveType !== 'ground' || /LMG|Machine|Minigun|Sniper/.test(s.weaponType)) return 1;
+    return s.weaponType === 'Shotgun' ? 0.2 : s.unitClass === 'vehicle' ? 0.25 : 0.35;
+  }
+  const threat = t => (t.dmg || 0) / Math.max(t.rof || 1, 0.1);
+  const crowd = (t, list) => list.filter(o => Math.hypot(o.x - t.x, o.y - t.y) < 55).length;
+  const isMarksman = u => u.cardId === 'u_sniper' || u.weaponType === 'DMR';
+
+  // Each kind of unit values targets differently. Higher is better; null means just take the closest.
+  function priority(u) {
+    if (isMarksman(u)) return t => threat(t) + (u.cardId === 'u_sniper' && t.moveType === 'air' ? 10000 : 0);
+    if (u.cardId === 'u_grenadier') return (t, list) => crowd(t, list);
+    if (u.cardId === 'u_scout') return t => 1 - t.hp / (t.maxHp || t.hp);
+    if (u.cardId === 'u_jet') return t => (t.moveType === 'air' ? 1 : 0);
+    if (u.unitClass === 'vehicle' && u.moveType === 'ground') return t => (t.unitClass === 'vehicle' || t.isBuilding || !t.cardId ? 1 : 0);
+    return null;
+  }
+
   function findTarget(u) {
+    const score = priority(u);
+    if (score) {
+      const list = [...entities.filter(t => t.team !== u.team && t.hp > 0 && !t.isTrap && !(t.away > 0) && !(t.isBomber && airFactor(u) < 1)),
+        ...towers.filter(t => t.team !== u.team && t.alive)];
+      const reach = isMarksman(u) ? u.range : Math.max(u.range, 170);
+      let pick = null, top = -Infinity, near = 0;
+      list.forEach(t => {
+        const d = Math.hypot(t.x - u.x, t.y - u.y);
+        if (d > reach) return;
+        const v = score(t, list);
+        if (v > top || (v === top && d < near)) { pick = t; top = v; near = d; }
+      });
+      if (pick) return { target: pick, dist: near };
+    }
     let best = null, bestDist = 9999;
     entities.forEach(e => {
-      if (e.team === u.team || e.hp <= 0 || e.isTrap || e.away > 0) return;
+      if (e.team === u.team || e.hp <= 0 || e.isTrap || e.away > 0 || (e.isBomber && airFactor(u) < 1)) return;
       const d = Math.hypot(e.x - u.x, e.y - u.y);
       if (d < bestDist) { bestDist = d; best = e; }
     });
@@ -514,7 +549,8 @@ const Engine = (() => {
   function flyBomber(u, dt) {
     const foes = [...entities.filter(o => o.team !== u.team && o.hp > 0 && !o.isTrap && !(o.away > 0) && o.moveType !== 'air'),
       ...towers.filter(t => t.team !== u.team && t.alive)];
-    const pick = () => foes[Math.floor(Math.random() * foes.length)];
+    const value = t => crowd(t, foes) + (t.isBuilding || !t.cardId ? 2 : 0) + Math.random();
+    const pick = () => foes.map(t => [value(t), t]).sort((a, b) => b[0] - a[0])[0]?.[1];
     const aim = t => { u.angle = Math.atan2(t.y - u.y, t.x - u.x); u.flying = true; };
     u.cd = Math.max(0, u.cd);
     if (u.away > 0) {
@@ -540,6 +576,9 @@ const Engine = (() => {
 
   function moveUnit(u, targetObj, dist, dt) {
     if (u.isBuilding || u.isTrap || u.speed <= 0) return;
+    const fwd = u.team === 'player' ? -1 : 1;
+    if ((isMarksman(u) || u.cardId === 'u_grenadier') && entities.some(v => v !== u && v.team === u.team && v.hp > 0 && v.unitClass === 'vehicle' && v.moveType === 'ground' &&
+      Math.hypot(v.x - u.x, v.y - u.y) < 130 && (u.y - v.y) * fwd > -20)) return;
     if (u.dug && u.dug.hp > 0 && !(targetObj && dist < 190)) return;
 
     // Anti-tank hedgehog slows/blocks vehicles
@@ -718,6 +757,11 @@ const Engine = (() => {
             dmg: Math.round(u.throwType.dmg * u.throwMult), splash: u.throwType.radius });
         }
       }
+      if (isMarksman(u) && !u.dug && target && target.cardId && target.moveType === 'ground' && dist < u.range * 0.4 && dist > 1) {
+        u.x += (u.x - target.x) / dist * u.speed * 0.45 * dt;
+        u.y += (u.y - target.y) / dist * u.speed * 0.45 * dt;
+        clampToLand(u);
+      }
       if (target && dist <= u.range * (onHill(u) ? 1.3 : 1) && u.dmg > 0 && !(isGround(u) && hidden(u, target))) {
         if (u.cd <= 0) {
           u.cd = u.rof;
@@ -751,6 +795,11 @@ const Engine = (() => {
       }
       if (hit) {
         if (b.from && hidden(b.from, hit)) return true;
+        if (hit.moveType === 'air' && b.aa < 1) {
+          if (hit.isBomber) return true; // flies too high for small arms
+          applyDamage(hit, b.dmg * b.aa, { share: b.share });
+          return false;
+        }
         if (b.share) { applyDamage(hit, b.dmg, { share: b.share }); return false; }
         if (b.splash > 0) {
           fx.push({ x: b.x, y: b.y, r: b.splash, maxR: b.splash, life: 0.25, color: '#ffaa44', fill: true });
