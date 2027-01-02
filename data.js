@@ -318,8 +318,8 @@ GAME_DATA.rollPack = tier => GAME_DATA.packSlots(tier).map(rows => {
 // ---- Arenas: regen is the enemy's energy income compared with yours ----
 GAME_DATA.arenas = [
   { name: 'Training Yard', at: 0, level: 1, regen: 1.1, rarities: ['common'] },
-  { name: 'Riverside', at: 90, level: 2, regen: 1.2, rarities: ['common', 'rare'] },
-  { name: 'Iron Causeway', at: 240, level: 3, regen: 1.3, rarities: ['common', 'rare', 'epic'] },
+  { name: 'Frozen Pass', at: 90, level: 2, regen: 1.2, rarities: ['common', 'rare'] },
+  { name: 'Desert Trenches', at: 240, level: 3, regen: 1.3, rarities: ['common', 'rare', 'epic'] },
   { name: 'Brass Citadel', at: 450, level: 5, regen: 1.4, rarities: ['common', 'rare', 'epic', 'legendary'] },
   { name: 'Warlord’s Front', at: 720, level: 7, regen: 1.55, rarities: ['rare', 'epic', 'legendary'] }
 ];

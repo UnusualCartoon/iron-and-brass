@@ -11,6 +11,22 @@ const Engine = (() => {
   let hand = [], queue = [];
   let entities = [], bullets = [], bombs = [], fx = [];
   let towers = [];
+  let mapId = 'grass', mapTrenches = [], crossings = null;
+  const THEMES = {
+    grass: null,
+    snow: { water: '#0b2b45', shore: '#9fc4d6', land: '#dfe9ee', spot: 'rgba(140,170,190,0.35)' },
+    desert: { water: '#1d5560', shore: '#a9753f', land: '#d3ad6a', spot: 'rgba(130,90,40,0.28)' }
+  };
+
+  function setMap(arenaIdx) {
+    mapId = arenaIdx === 1 ? 'snow' : arenaIdx === 2 ? 'desert' : 'grass';
+    crossings = crossings || [BRIDGE_X1, BRIDGE_X2, CAUSEWAY_X1, CAUSEWAY_X2];
+    // Frozen Pass has a single wide crossing in the middle, with open water on both sides
+    [BRIDGE_X1, BRIDGE_X2, CAUSEWAY_X1, CAUSEWAY_X2] = mapId === 'snow' ? [196, 324, 196, 324] : crossings;
+    mapTrenches = mapId === 'desert' ? [[146, 278], [374, 278], [146, 448], [374, 448]].map(([x, y]) => ({ x, y, hp: 1 })) : [];
+  }
+
+  const onHill = u => mapId === 'snow' && u.moveType === 'ground' && Math.hypot(u.x - W / 2, u.y - (RIVER_TOP + RIVER_BOT) / 2) <= 66;
   let aiTimer = 2.4;
   let aiLevel = 1;
   let arena = null, aiEnergy = 5, aiNext = null;
@@ -20,8 +36,8 @@ const Engine = (() => {
   const WATER_RIGHT_X = 444;
   const RIVER_TOP = 320;
   const RIVER_BOT = 400;
-  const BRIDGE_X1 = 112, BRIDGE_X2 = 176;
-  const CAUSEWAY_X1 = 330, CAUSEWAY_X2 = 418;
+  let BRIDGE_X1 = 112, BRIDGE_X2 = 176;
+  let CAUSEWAY_X1 = 330, CAUSEWAY_X2 = 418;
 
   const decor = { tufts: [], rocks: [] };
   for (let i = 0; i < 65; i++) {
@@ -78,6 +94,7 @@ const Engine = (() => {
 
   function start(playerDeckIds, avgPlayerLevel = 1, arenaIdx = 0) {
     arena = GAME_DATA.arenas[arenaIdx];
+    setMap(arenaIdx);
     aiEnergy = 5;
     deckIds = [...playerDeckIds];
     aiLevel = Math.max(arena.level, Math.round(avgPlayerLevel));
@@ -215,7 +232,8 @@ const Engine = (() => {
   // Apply damage with Armor & Penetration/Explosive rules
   function trenchAt(u) {
     if (u.unitClass !== 'infantry') return null;
-    return entities.find(t => t.cardId === 'b_trench' && t.hp > 0 && t.team === u.team && Math.abs(u.x - t.x) <= 44 && Math.abs(u.y - t.y) <= 24);
+    const near = t => Math.abs(u.x - t.x) <= 44 && Math.abs(u.y - t.y) <= 24;
+    return mapTrenches.find(near) || entities.find(t => t.cardId === 'b_trench' && t.hp > 0 && t.team === u.team && Math.abs(u.x - t.x) <= 44 && Math.abs(u.y - t.y) <= 24);
   }
 
   function applyDamage(target, rawDmg, opts = {}) {
@@ -630,7 +648,7 @@ const Engine = (() => {
             dmg: Math.round(u.throwType.dmg * u.throwMult), splash: u.throwType.radius });
         }
       }
-      if (target && dist <= u.range && u.dmg > 0) {
+      if (target && dist <= u.range * (onHill(u) ? 1.3 : 1) && u.dmg > 0) {
         if (u.cd <= 0) {
           u.cd = u.rof;
           fireBullet(u, target, u.dmg, u.splash, u.weaponType, u.isExplosive);
@@ -761,7 +779,8 @@ const Engine = (() => {
     waterGrad.addColorStop(0.5, '#0f3c57');
     waterGrad.addColorStop(0.82, '#134d70');
     waterGrad.addColorStop(1, '#082538');
-    ctx.fillStyle = waterGrad;
+    const theme = THEMES[mapId];
+    ctx.fillStyle = theme ? theme.water : waterGrad;
     ctx.fillRect(0, 0, W, H);
 
     ctx.strokeStyle = 'rgba(155,225,255,0.16)';
@@ -782,7 +801,7 @@ const Engine = (() => {
     ctx.roundRect(WATER_LEFT_X - 10, RIVER_BOT - 10, WATER_RIGHT_X - WATER_LEFT_X + 20, H - RIVER_BOT - 6, 34);
     ctx.fill();
 
-    ctx.fillStyle = '#a39166';
+    ctx.fillStyle = theme ? theme.shore : '#a39166';
     ctx.beginPath();
     ctx.roundRect(WATER_LEFT_X - 5, 22, WATER_RIGHT_X - WATER_LEFT_X + 10, RIVER_TOP - 16, 28);
     ctx.fill();
@@ -795,7 +814,7 @@ const Engine = (() => {
     grassGrad.addColorStop(0, '#415933');
     grassGrad.addColorStop(0.5, '#4f6b3e');
     grassGrad.addColorStop(1, '#3b522e');
-    ctx.fillStyle = grassGrad;
+    ctx.fillStyle = theme ? theme.land : grassGrad;
     ctx.beginPath();
     ctx.roundRect(WATER_LEFT_X, 26, WATER_RIGHT_X - WATER_LEFT_X, RIVER_TOP - 26, 24);
     ctx.fill();
@@ -810,7 +829,7 @@ const Engine = (() => {
     }
 
     decor.tufts.forEach(t => {
-      ctx.fillStyle = 'rgba(36, 56, 26, 0.35)';
+      ctx.fillStyle = theme ? theme.spot : 'rgba(36, 56, 26, 0.35)';
       ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.fill();
     });
     decor.rocks.forEach(r => {
@@ -822,8 +841,8 @@ const Engine = (() => {
     ctx.lineWidth = 28;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(144, 150); ctx.lineTo(144, 570);
-    ctx.moveTo(374, 150); ctx.lineTo(374, 570);
+    if (mapId === 'snow') [144, 374].forEach(x => { ctx.moveTo(x, 150); ctx.lineTo(260, RIVER_TOP - 10); ctx.moveTo(x, 570); ctx.lineTo(260, RIVER_BOT + 10); });
+    else { ctx.moveTo(144, 150); ctx.lineTo(144, 570); ctx.moveTo(374, 150); ctx.lineTo(374, 570); }
     ctx.stroke();
 
     if (selectedHandIdx >= 0) {
@@ -847,6 +866,14 @@ const Engine = (() => {
     ctx.moveTo(BRIDGE_X1, RIVER_TOP - 8); ctx.lineTo(BRIDGE_X1, RIVER_BOT + 8);
     ctx.moveTo(BRIDGE_X2, RIVER_TOP - 8); ctx.lineTo(BRIDGE_X2, RIVER_BOT + 8);
     ctx.stroke();
+
+    if (mapId === 'snow') {
+      const cy = (RIVER_TOP + RIVER_BOT) / 2;
+      ['#b7cbd6', '#cfdee6', '#e6eff3', '#ffffff'].forEach((col, i) => {
+        ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(W / 2, cy - i * 4, 66 - i * 14, 58 - i * 13, 0, 0, 7); ctx.fill();
+      });
+    }
+    mapTrenches.forEach(t => { ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(-Math.PI / 2); drawBuildingUnique({ cardId: 'b_trench' }); ctx.restore(); });
   }
 
   function drawBuildingUnique(u, teamFill) {

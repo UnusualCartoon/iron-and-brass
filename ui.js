@@ -170,7 +170,7 @@ const UI = (() => {
     const lvl = getCardLevel(cardId);
     const card = GAME_DATA.allById[cardId];
     const price = { common: 1, rare: 1.5, epic: 2, legendary: 3 }[card.rarity] || 1;
-    if (isGear(card)) return { copies: 1, coins: lvl >= 5 ? Infinity : [30, 60, 100, 160][lvl - 1] * price };
+    if (isGear(card)) return { copies: lvl + 1, coins: lvl >= 5 ? Infinity : [30, 60, 100, 160][lvl - 1] * price };
     return { copies: lvl + 1, coins: lvl * 100 * price };
   }
 
@@ -697,7 +697,7 @@ const UI = (() => {
     if (!btn || !currentCardId) return;
     const req = getUpgradeReq(currentCardId);
     const qty = state.owned[currentCardId] || 0;
-    btn.textContent = req.coins === Infinity ? 'MAX LEVEL' : isGear(GAME_DATA.allById[currentCardId]) ? `UPGRADE (${req.coins}¢)` : `UPGRADE (${qty}/${req.copies} copies, ${req.coins}¢)`;
+    btn.textContent = req.coins === Infinity ? 'MAX LEVEL' : `UPGRADE (${qty}/${req.copies} copies, ${req.coins}¢)`;
     btn.disabled = !canUpgrade(currentCardId);
   }
 
