@@ -366,3 +366,29 @@ GAME_DATA.packPools.elite.push(...GAME_DATA.throwables.filter(t => t.rarity !== 
 Object.assign(GAME_DATA.allById.u_para, { rarity: 'legendary' });
 Object.assign(GAME_DATA.allById.u_heli, { weaponType: 'Machine Gun', baseDmg: 17, baseRof: 0.26 });
 Object.assign(GAME_DATA.allById.u_drone, { weaponType: 'Rifle' });
+
+// ---- v0.14 support weapons and tools ----
+(() => {
+  const G = GAME_DATA, add = (list, type, rows, keys, extra) => rows.forEach(r => {
+    const c = { type, ...extra }; keys.forEach((k, i) => { c[k] = r[i]; }); list.push(c); G.allById[c.id] = c;
+    if (c.rarity !== 'common') G.packPools.elite.push(c);
+  });
+  const w = ['id', 'name', 'rarity', 'weaponType', 'dmg', 'rof', 'range', 'splash'];
+  add(G.weapons, 'Weapon', [
+    ['w_fl1', 'M2 Flamethrower', 'common', 'Flamethrower', 30, 0.18, 72, 0], ['w_fl2', 'Pressure Jet', 'rare', 'Flamethrower', 26, 0.17, 105, 0], ['w_fl3', 'Napalm Thrower', 'epic', 'Flamethrower', 58, 0.28, 80, 0],
+    ['w_mo1', '60mm Light Mortar', 'common', 'Mortar', 80, 2.0, 200, 38], ['w_mo2', '81mm Mortar', 'rare', 'Mortar', 125, 2.8, 230, 48], ['w_mo3', '120mm Heavy Mortar', 'epic', 'Mortar', 200, 4.0, 250, 66]
+  ], w);
+  const h = ['id', 'name', 'rarity', 'slot', 'healRate', 'healRadius'];
+  add(G.armor, 'Armor', [
+    ['g_med1', 'Med Bag', 'common', 'heal', 40, 75], ['g_med2', 'Injector Gun', 'rare', 'heal', 70, 60], ['g_med3', 'Field Hospital Kit', 'epic', 'heal', 34, 130],
+    ['g_tool1', 'Wrench Set', 'common', 'tool', 55, 75], ['g_tool2', 'Arc Welder', 'rare', 'tool', 90, 55], ['g_tool3', 'Repair Drone Pack', 'epic', 'tool', 45, 130]
+  ], h);
+  const U = G.allById, kit = ['helmet', 'vest', 'boots', 'attachment'];
+  [['u_flamer', 'Flamethrower', 'w_fl1'], ['u_mortar', 'Mortar', 'w_mo1']].forEach(([id, type, gun]) => {
+    delete U[id].weaponType; Object.assign(U[id], { slots: ['weapon', ...kit], allowedWeaponTypes: [type], defaultWeapon: gun });
+  });
+  [['u_medic', 'heal', 'g_med1'], ['u_engineer', 'tool', 'g_tool1']].forEach(([id, slot, item]) =>
+    Object.assign(U[id], { slots: ['weapon', slot, ...kit], allowedWeaponTypes: ['Handgun'], defaultWeapon: 'w_m1911', defaultGear: [slot, item] }));
+  U.u_para.allowedWeaponTypes = ['SMG', 'Rifle'];
+  G.arenas.forEach((a, i) => { a.regen = [1.05, 1.1, 1.15, 1.25, 1.4][i]; });
+})();

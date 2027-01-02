@@ -167,7 +167,7 @@ const UI = (() => {
   function leveled(item) {
     if (!item) return item;
     const g = 1 + (getCardLevel(item.id) - 1) * 0.06, out = { ...item };
-    (item.type === 'Weapon' ? ['dmg'] : ['dmg', 'hp', 'def', 'range', 'speed']).forEach(k => { if (out[k] > 0) out[k] = Math.round(out[k] * g); });
+    (item.type === 'Weapon' ? ['dmg'] : ['dmg', 'hp', 'def', 'range', 'speed', 'healRate']).forEach(k => { if (out[k] > 0) out[k] = Math.round(out[k] * g); });
     return out;
   }
 
@@ -197,6 +197,11 @@ const UI = (() => {
     const u = GAME_DATA.allById[unitId];
     if (!u || u.unitClass !== 'infantry') return;
     const lo = state.loadouts[unitId] || (state.loadouts[unitId] = {});
+    if (u.defaultGear) {
+      const [slot, item] = u.defaultGear;
+      if (state.owned[unitId]) state.owned[item] = state.owned[item] || 1;
+      if (lo[slot] === undefined && state.owned[item]) lo[slot] = item;
+    }
     state.owned.th_frag = state.owned.th_frag || 1;
     if (!lo.weapon && u.defaultWeapon && state.owned[unitId]) { lo.weapon = u.defaultWeapon; state.owned[u.defaultWeapon] = state.owned[u.defaultWeapon] || 1; }
     Object.entries({ helmet: 'a_h1', vest: 'a_v1', boots: 'a_b1' }).forEach(([slot, id]) => {
@@ -221,7 +226,7 @@ const UI = (() => {
     let isExplosive = !!u.isExplosive;
     let weaponId = null;
     const perks = [];
-    let rofMult = 1;
+    let rofMult = 1, healRate = 0, healRadius = 0;
     let weaponType = u.unitClass === 'vehicle' ? 'Cannon' : 'Rifle';
 
     Object.values(lo).forEach(partId => {
@@ -238,6 +243,8 @@ const UI = (() => {
       } else {
         if (p.perk) perks.push(p.perk);
         rofMult *= p.rofMult || 1;
+        healRate = p.healRate || healRate;
+        healRadius = p.healRadius || healRadius;
         hp += p.hp || 0;
         def += p.def || 0;
         dmg += p.dmg || 0;
@@ -252,7 +259,7 @@ const UI = (() => {
     });
 
     rof *= rofMult;
-    return { perks, weaponId,
+    return { healRate, healRadius, perks, weaponId,
       hp: Math.round(hp * mult),
       def: Math.round(def * mult),
       dmg: Math.round(dmg * mult),
@@ -595,7 +602,7 @@ const UI = (() => {
             if (card.bannedWeapons && card.bannedWeapons.includes(w.id)) return false;
             return true;
           });
-        } else if (['helmet', 'vest', 'boots', 'shield', 'attachment'].includes(slot)) {
+        } else if (['helmet', 'vest', 'boots', 'shield', 'attachment', 'heal', 'tool'].includes(slot)) {
           options = GAME_DATA.armor.filter(a => state.owned[a.id] && a.slot === slot);
         } else {
           options = GAME_DATA.vehicleParts.filter(v => state.owned[v.id] && v.slot === slot);
@@ -678,7 +685,7 @@ const UI = (() => {
     const el = document.getElementById('loadoutStats');
     if (isGear(card)) {
       const g = n => 1 + (n - 1) * 0.06;
-      const rows = ['dmg', 'hp', 'def', 'range', 'speed'].filter(k => card[k] > 0 && (card.type !== 'Weapon' || k === 'dmg'))
+      const rows = ['dmg', 'hp', 'def', 'range', 'speed', 'healRate'].filter(k => card[k] > 0 && (card.type !== 'Weapon' || k === 'dmg'))
         .map(k => `<div class="stat-row"><span>${k.toUpperCase()}</span><strong>${Math.round(card[k] * g(lvl))}${lvl < 5 ? ' → ' + Math.round(card[k] * g(lvl + 1)) : ''}</strong></div>`);
       el.innerHTML = `<div class="stat-row"><span>LEVEL</span><strong>${lvl} / 5</strong></div>` + rows.join('') + (card.desc ? `<p class="muted">${card.desc}</p>` : '');
     } else if (card.type === 'Unit') {
@@ -866,13 +873,8 @@ const UI = (() => {
     let el = document.getElementById('arenaLabel');
     if (!el) { el = document.createElement('div'); el.id = 'arenaLabel'; box.querySelector('.overlay-card').prepend(el); }
     const i = GAME_DATA.arenaFor(state.trophies), next = GAME_DATA.arenas[i + 1];
-    Engine.preview(i);
-    const about = [
-      'Two lanes: a bridge on the left and a stone causeway on the right.',
-      'One wide crossing in the middle with open water on both sides. Ground troops on the hill get extra range.',
-      'Two crossings with trenches already dug. Either side can take cover in them.'
-    ][i] || 'Two lanes: a bridge on the left and a stone causeway on the right.';
-    el.innerHTML = `<h2>Arena ${i + 1}: ${GAME_DATA.arenas[i].name}</h2><p><strong>🏆 ${state.trophies || 0}</strong>${next ? ` · next arena at ${next.at}` : ''}</p><p>${about}</p><p class="muted">Destroy a side tower to deploy across on that side.</p>`;
+    const map = Engine.preview(i);
+    el.innerHTML = `<h2>Arena ${i + 1}: ${GAME_DATA.arenas[i].name}</h2><p><strong>🏆 ${state.trophies || 0}</strong>${next ? ` · next arena at ${next.at}` : ''}</p><p><strong>${map?.[0] || ''}</strong></p><p>${map?.[1] || ''}</p><p class="muted">Destroy a side tower to deploy across on that side.</p>`;
   }
 
   // Updates trophies and coins after a battle and returns the result lines
