@@ -11,7 +11,7 @@ const Sprites = (() => {
   }
 
   // Per-gun art. "fill shape numbers": r=rect, p=polygon, c=circle, m=line
-  const ink = { s:'#69767a', d:'#30383b', l:'#c3ccca', w:'#a0652f', t:'#b39a6b', g:'#647548', b:'#c99a45' };
+  const ink = { s:'#69767a', d:'#30383b', l:'#c3ccca', w:'#a0652f', t:'#b39a6b', g:'#647548', b:'#c99a45', r:'#d94c4c', h:'#e9eee9', n:'#c2a878' };
   const GUNS = {
     m1911:'l r 34 12 52 10|d r 86 14 4 5|s p 36,22 82,22 78,28 58,28 56,48 40,48|w p 43,26 53,26 51,45 42,45|d m M58 28q2 11 14 6v-6|d r 34 9 4 3',
     g17:'d r 34 12 54 11|s p 36,23 86,23 84,29 60,29 55,49 39,49 44,29|d m M58 29q3 11 15 5v-5|l m M40 15v6M44 15v6|d r 80 9 4 3',
@@ -26,7 +26,7 @@ const Sprites = (() => {
     m1a1:'d m M8 22h28M8 22v14l28-9|w p 34,19 82,19 82,27 46,28 40,42 32,40 38,27|s r 44 15 24 5|d r 82 20 22 3|d p 56,28 66,28 68,43 59,44',
     thompson:'w p 6,22 34,18 34,28 10,38|s r 34 16 44 12|d r 78 20 28 4|d m M82 18v8M86 18v8M90 18v8|w p 40,28 49,28 44,45 35,43|d c 61 36 11|l c 61 36 3|w r 76 27 10 14',
     mp5:'d p 12,18 36,18 36,25 14,34|s r 36 16 42 11|d r 78 17 16 9|d r 94 20 10 3|d c 88 13 4|d p 42,27 50,27 47,43 39,41|d p 58,27 67,27 70,40 75,50 66,52 60,40',
-    p90:'d p 20,20 88,18 100,28 80,30 74,44 62,44 66,32 52,32 46,46 24,44|t r 34 13 50 6|d r 100 23 12 4|s r 60 7 22 6|l m M38 16h42',
+    p90:'d r 14 19 7 24|d a M19 19H86L99 24V33H89Q91 47 78 47L70 44Q66 34 62 35L61 45Q54 50 45 46L39 38L19 44ZM48 30L47 38Q51 44 56 40L55 30ZM69 29H81Q85 40 74 40Z|n r 32 12 52 8|b m M37 16h42|d r 72 7 16 6|l c 85 10 2|s r 99 24 11 5|d r 108 23 6 7|d m M68 31q2 6 6 4',
     mp40:'s m M14 24v14h28M14 24h26|s r 38 18 44 9|d r 82 20 28 4|d p 44,27 54,27 48,43 38,41|d r 66 27 9 27|l m M44 21h30',
     r870:'w p 6,24 34,18 40,27 10,38|s r 36 17 30 11|d r 66 18 46 4|s r 66 23 40 4|w r 70 22 24 8|l m M76 23v6M82 23v6M88 23v6|d m M44 28q3 9 13 0|b r 110 15 3 3',
     sawed:'w p 30,19 50,18 52,28 44,30 36,46 24,42|d r 50 17 38 5|s r 50 23 38 5|l r 47 16 6 13|w r 56 28 20 5|d m M48 29q2 10 12 1',
@@ -52,6 +52,7 @@ const Sprites = (() => {
       const [x,y,w,h] = n.map(Number);
       return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" ${f}/><path d="M${x+1.5} ${y+1.5}h${Math.max(w-3,0)}" stroke="#fff" stroke-opacity=".28"/>`;
     }
+    if (type === 'a') return `<path d="${rest}" fill-rule="evenodd" ${f}/>`;
     if (type === 'p') return `<polygon points="${rest}" ${f}/>`;
     if (type === 'c') return `<circle cx="${n[0]}" cy="${n[1]}" r="${n[2]}" ${f}/>`;
     return `<path d="${rest}" fill="none" stroke="${ink[k]}" stroke-width="2.4" stroke-linecap="round"/>`;
@@ -137,7 +138,22 @@ const Sprites = (() => {
     `);
   }
 
+  const ITEMS = {
+    h_band:'h c 48 32 20|n c 48 32 8|h p 48,48 94,44 98,54 48,52|r r 78 42 9 9|d m M34 22q10-10 24-4',
+    h_medkit:'d m M48 16v-8h26v8|r r 28 16 66 38|d r 28 27 66 4|h r 54 24 14 24|h r 47 30 28 12',
+    h_stim:'l m M14 29h16|h r 30 22 56 14|g r 44 24 30 10|d r 86 19 6 20|s r 92 26 14 6|d r 106 20 5 18|h r 40 42 44 9|r r 48 43 24 7|l m M26 46h14',
+    h_trauma:'d m M46 14q15-18 30 0|g r 30 12 62 42|d r 36 34 50 16|h c 61 28 14|r r 57 18 8 20|r r 51 24 20 8|b r 38 12 6 42|b r 78 12 6 42',
+    h_wrench:'l p 20,44 66,20 70,8 84,4 80,16 88,22 100,14 98,30 84,34 76,30 30,54 20,52|d c 27 48 3',
+    h_weld:'r r 16 14 22 40|s r 22 6 10 8|r r 40 22 18 32|d m M27 8q26-10 34 12t22 12|b r 74 28 18 7|d r 78 35 8 16|b p 92,28 112,31 92,35|h p 92,30 103,31 92,33',
+    b_oil:'n r 14 50 94 6|s m M36 50L56 6L76 50M43 35h26M50 20h12M43 35l19-15M69 35L50 20|d r 50 3 12 6|r r 82 32 20 18|d r 82 38 20 3|d c 25 49 6',
+    b_mgnest:'d m M62 30L50 44M64 30l12 14|s r 48 22 30 10|d r 78 25 32 4|g r 52 32 12 9|n r 18 42 30 12|n r 48 42 30 12|n r 78 42 30 12|n r 32 31 20 11|n r 80 31 18 11',
+    b_turret:'d p 34,54 46,38 76,38 88,54|s r 54 30 14 10|g r 40 12 40 20|d r 80 15 32 5|d r 80 24 32 5|r c 50 22 4|l m M58 12V5|r c 58 5 2',
+    b_sniper:'w m M40 56L48 28M82 56L74 28M43 47L79 36M43 36L79 47|w r 36 24 50 7|g r 42 12 38 12|d p 36,12 61,2 86,12|d r 70 16 36 3|d r 72 11 14 5',
+    b_trench:'d r 12 46 98 9|n r 14 36 26 12|n r 40 36 26 12|n r 66 36 26 12|n r 92 36 18 12|n r 24 25 26 11|n r 50 25 26 11|n r 76 25 26 11|w m M20 36V10M102 36V10|s m M20 14q10 8 20 0t20 0t20 0t22 0'
+  };
+
   function miscSVG(card) {
+    if (ITEMS[card.id]) return wrap(ITEMS[card.id].split('|').map(shape).join(''), '0 0 122 58');
     const c = rColor[card.rarity] || '#ccc';
     if (card.type === 'Armor') {
       return wrap(`

@@ -250,7 +250,7 @@ const UI = (() => {
     const statsHtml = card.type === 'Weapon'
       ? `<span>DMG ${card.dmg}</span><span>RNG ${card.range}</span>`
       : card.type === 'Unit'
-      ? `<span>HP ${computeUnitStats(card.id).hp}</span><span>DEF ${computeUnitStats(card.id).def}</span>`
+      ? `<span>HP ${computeUnitStats(card.id).hp}</span><span>DEF ${computeUnitStats(card.id).def}</span><span>${(1 / computeUnitStats(card.id).rof).toFixed(1)}/s</span>`
       : card.type === 'Building'
       ? `<span>HP ${Math.round(card.hp * mult)}</span>`
       : card.type === 'Trap'
@@ -595,6 +595,7 @@ const UI = (() => {
         <div class="stat-row"><span>ARMOR / DEF</span><strong>${s.def}</strong></div>
         <div class="stat-row"><span>DMG</span><strong>${s.dmg} → ${nextDmg}</strong></div>
         <div class="stat-row"><span>RANGE</span><strong>${s.range}</strong></div>
+        <div class="stat-row"><span>FIRE RATE</span><strong>${(1 / s.rof).toFixed(2)} shots/s</strong></div>
         <div class="stat-row"><span>SPEED</span><strong>${s.speed}</strong></div>
       `;
     } else if (card.type === 'Heal') {
@@ -721,17 +722,52 @@ const UI = (() => {
     document.getElementById('packModal').classList.remove('hidden');
   }
 
+  function openPackOdds(tier) {
+    const names = { standard: 'Standard', tactical: 'Tactical', elite: 'Elite', victory: 'Victory' };
+    const pools = GAME_DATA.packPools;
+    // Victory: on average 1.25 of 4 cards are troops, the rest come from the Tactical pool
+    const mix = tier === 'victory' ? [[GAME_DATA.units, 1.25 / 4], [pools.tactical, 2.75 / 4]] : [[pools[tier], 1]];
+    const rarity = {}, type = {};
+    const label = c => c.type === 'Unit' ? (c.unitClass === 'infantry' ? 'Infantry' : 'Vehicles')
+      : ({ Weapon: 'Weapons', Armor: 'Armor', 'Vehicle Part': 'Vehicle parts', Heal: 'Heals', Building: 'Buildings', Manual: 'Strikes', Trap: 'Traps' })[c.type] || c.type;
+    mix.forEach(([pool, share]) => {
+      const total = pool.reduce((n, c) => n + GAME_DATA.rarityWeight(c), 0);
+      pool.forEach(c => {
+        const p = GAME_DATA.rarityWeight(c) / total * share * 100;
+        rarity[c.rarity] = (rarity[c.rarity] || 0) + p;
+        type[label(c)] = (type[label(c)] || 0) + p;
+      });
+    });
+    const colors = ['#4da3ff', '#f5b942', '#58c98b', '#e0524d', '#b77bff', '#5ad1d1', '#ff8c42', '#d7dedb', '#b08968'];
+    const rc = { common: '#9aa6a0', rare: '#4da3ff', epic: '#b77bff', legendary: '#f5b942' };
+    const pie = (title, rows) => {
+      let at = 0;
+      const stops = rows.map(([, v, col]) => `${col} ${at}% ${at += v}%`).join(',');
+      return `<h3 style="margin:14px 0 8px">${title}</h3>
+        <div style="width:150px;height:150px;margin:0 auto 8px;border-radius:50%;border:3px solid #080b0a;background:conic-gradient(${stops})"></div>` +
+        rows.map(([n, v, col]) => `<div class="stat-row"><span><b style="color:${col}">■</b> ${n}</span><strong>${v.toFixed(1)}%</strong></div>`).join('');
+    };
+    const byRarity = Object.keys(rc).filter(k => rarity[k]).map(k => [k[0].toUpperCase() + k.slice(1), rarity[k], rc[k]]);
+    const byType = Object.entries(type).sort((a, b) => b[1] - a[1]).map(([n, v], i) => [n, v, colors[i % colors.length]]);
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.style.zIndex = 170;
+    m.innerHTML = `<div class="modal-backdrop"></div>
+      <div class="workbench-sheet" style="position:relative;max-height:85vh;overflow-y:auto;padding:16px;width:min(92vw,380px)">
+        <h2>${names[tier]} Pack odds</h2><p class="muted">Chance for each card you pull</p>
+        ${pie('By rarity', byRarity)}${pie('By card type', byType)}
+        <button class="btn-primary" style="width:100%;margin-top:14px">CLOSE</button>
+      </div>`;
+    m.querySelector('button').onclick = m.querySelector('.modal-backdrop').onclick = () => m.remove();
+    document.body.appendChild(m);
+  }
+
   function toggleOddsBox() {
     const box = document.getElementById('packOddsBox');
     if (!box) return;
     box.innerHTML = `
       <div style="font-weight:800;color:var(--brass-bright);margin-bottom:6px;">PACK ODDS BREAKDOWN</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;margin-bottom:8px;">
-        <div><strong>Common:</strong> ~55%</div>
-        <div><strong>Rare:</strong> ~28%</div>
-        <div><strong>Epic:</strong> ~13%</div>
-        <div><strong>Legendary:</strong> ~4%</div>
-      </div>
+      <div style="margin-bottom:8px;">Tap ODDS on a pack to see its exact chances.</div>
       <div><strong>Victory Pack:</strong> 4 cards total — <strong>1 guaranteed Troop</strong>, plus a <strong>25% chance for a 2nd Troop</strong>.</div>
       <div class="muted" style="font-size:11px;margin-top:4px;">High-damage (95+) cards &amp; Minigunner are slightly lower weight than standard cards of the same rarity.</div>
     `;
@@ -995,7 +1031,7 @@ const UI = (() => {
 
   return {
     openCardModal, closeLoadout, toggleDeckCurrent, upgradeCurrentCard,
-    openPackModal, flipAllRevealed, closePackModal, craftWithScrap, toggleOddsBox,
+    openPackModal, flipAllRevealed, closePackModal, craftWithScrap, toggleOddsBox, openPackOdds,
     switchTab, exportSave, importSave, resetSave, closeDebug, openChecklistModal, closeChecklistModal, claimChecklistItem, claimFullChecklistBonus, cycleArmorySort,
     computeUnitStats, getEquippedWeapon, getCardLevel,
     addCoins: (n) => { state.coins += n; save(); },

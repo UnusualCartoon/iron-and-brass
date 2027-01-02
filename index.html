@@ -715,6 +715,8 @@ button:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2
 .btn-primary, .btn-accent, .tab-btn, .pill-btn, .icon-btn { border-radius: 10px; box-shadow: inset 0 2px 0 #ffffff40, 0 4px 0 #05080799; }
 .tab-btn.active, .pill-btn.active { background: linear-gradient(#ffe27a, #e59a20); color: #281700; }
 @media (prefers-reduced-motion: reduce) { .card-art::before { animation: none !important; } }
+.pack-actions { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+.card-stats { flex-wrap:wrap; gap:3px; }
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap">
 </head>
@@ -725,7 +727,7 @@ button:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2
       <div class="brand">
         <div class="brand-badge">I&amp;B</div>
         <div>
-          <div class="brand-title">IRON &amp; BRASS <span id="versionTrigger" class="brand-ver">v0.10.6</span></div>
+          <div class="brand-title">IRON &amp; BRASS <span id="versionTrigger" class="brand-ver">v0.10.7</span></div>
           <div class="brand-sub">Tactical Deckbuilder</div>
         </div>
       </div>
@@ -880,6 +882,7 @@ button:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2
             <p>5 Cards • High chance of weapons, armor &amp; heals</p>
             <div class="pack-actions">
               <button class="btn-primary" onclick="UI.openPackModal('standard')">OPEN (150 Coins)</button>
+              <button class="icon-btn" onclick="UI.openPackOdds('standard')">ODDS</button>
             </div>
           </div>
 
@@ -889,6 +892,7 @@ button:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2
             <p>5 Cards • Guaranteed Rare+, vehicles &amp; buildings</p>
             <div class="pack-actions">
               <button class="btn-primary" onclick="UI.openPackModal('tactical')">OPEN (300 Coins)</button>
+              <button class="icon-btn" onclick="UI.openPackOdds('tactical')">ODDS</button>
             </div>
           </div>
 
@@ -898,6 +902,7 @@ button:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2
             <p>5 Cards • Guaranteed Epic+, chance for Legendary</p>
             <div class="pack-actions">
               <button class="btn-primary" onclick="UI.openPackModal('elite')">OPEN (500 Coins)</button>
+              <button class="icon-btn" onclick="UI.openPackOdds('elite')">ODDS</button>
             </div>
           </div>
 
@@ -907,6 +912,7 @@ button:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2
             <p>4 Cards • Earned by winning battles</p>
             <div class="pack-actions">
               <button class="btn-accent" id="openVictoryBtn" onclick="UI.openPackModal('victory')">OPEN FREE (<span id="victoryBtnCount">1</span>)</button>
+              <button class="icon-btn" onclick="UI.openPackOdds('victory')">ODDS</button>
             </div>
           </div>
         </div>
@@ -1094,10 +1100,10 @@ button:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2
       </div>
   </div>
 
-  <script src="data.js?v=10.6"></script>
-  <script src="sound.js?v=10.6"></script>
-  <script src="sprites.js?v=10.6"></script>
-  <script src="engine.js?v=10.6"></script>
-  <script src="ui.js?v=10.6"></script>
+  <script src="data.js?v=10.7"></script>
+  <script src="sound.js?v=10.7"></script>
+  <script src="sprites.js?v=10.7"></script>
+  <script src="engine.js?v=10.7"></script>
+  <script src="ui.js?v=10.7"></script>
 </body>
 </html>
