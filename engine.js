@@ -209,7 +209,7 @@ const Engine = (() => {
           return;
         }
       }
-      if (card.unitClass === 'infantry' && !UI.getEquippedWeapon(card.id)) {
+      if (card.unitClass === 'infantry' && card.slots.includes('weapon') && !UI.getEquippedWeapon(card.id)) {
         flashHint('Infantry needs a weapon equipped in Barracks!');
         return;
       }
@@ -263,6 +263,7 @@ const Engine = (() => {
     if (opts.share) armor *= opts.share;
     if (has(target, 'flare') && !(target.flareCd > 0) && (opts.isExplosive || target.moveType === 'air')) { target.flareCd = 6; return; }
     target.calm = 0;
+    if (opts.fire && has(target, 'mask')) rawDmg *= 0.3;
     if (trenchAt(target) && !opts.fire) rawDmg *= isExplosive ? 0.75 : 0.5;
     const reduced = Math.max(opts.share ? 1 : 2, rawDmg - armor);
     target.hp -= reduced;
@@ -304,7 +305,7 @@ const Engine = (() => {
         weaponType: gun.weaponType, weaponId: gun.id, isExplosive: !!gun.isExplosive || !!card.isExplosive
       });
     }
-    if (card.weaponType) Object.assign(stats, { weaponType: card.weaponType, weaponId: null });
+    if (card.weaponType) Object.assign(stats, { weaponType: card.weaponType, weaponId: null, isExplosive: false, splash: card.weaponType === 'Mortar' ? card.splash : 0 });
     const n = card.count || 1;
     for (let i = 0; i < n; i++) {
       entities.push({
@@ -319,7 +320,7 @@ const Engine = (() => {
         isWarship: card.id === 'u_warship',
         kamikaze: !!card.kamikaze,
         perks: stats.perks || [], heals: card.heals,
-        throwType: card.id === 'u_grenadier' ? (team === 'player' ? UI.getThrowable() : arena.level >= 3 ? GAME_DATA.allById.th_frag : null) : null,
+        throwType: card.id === 'u_grenadier' ? (team === 'player' ? UI.getThrowable() : arena.level >= 3 ? GAME_DATA.throwables[Math.floor(Math.random() * GAME_DATA.throwables.length)] : null) : null,
         throwCd: 2, throwMult: team === 'player' ? 1 + (UI.getCardLevel(card.id) - 1) * 0.12 : scale,
         x: x + (i - (n - 1) / 2) * 18, y,
         hp: stats.hp, maxHp: stats.hp, dmg: stats.dmg, rof: stats.rof,
@@ -1160,6 +1161,7 @@ const Engine = (() => {
     ctx.fill();
 
     ctx.rotate(u.angle || 0);
+    if (u.isJet) ctx.scale(1.6, 1.6);
     const teamFill = u.team === 'player' ? '#3f8ef7' : '#e0524d';
     const rec = u.recoil || 0;
 
@@ -1183,6 +1185,16 @@ const Engine = (() => {
         ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 7); ctx.moveTo(x - Math.cos(animTime * 25) * 5, y - Math.sin(animTime * 25) * 5); ctx.lineTo(x + Math.cos(animTime * 25) * 5, y + Math.sin(animTime * 25) * 5); ctx.stroke();
       });
       ctx.fillStyle = teamFill; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill();
+    } else if (u.cardId === 'u_aatruck') {
+      // Six-wheel truck: cab in front, twin raised barrels on the flatbed
+      ctx.fillStyle = '#111';
+      [-14, -3, 12].forEach(x => [-13, 9].forEach(y => ctx.fillRect(x, y, 8, 5)));
+      ctx.fillStyle = '#5c6b45'; ctx.strokeStyle = '#1b2014'; ctx.lineWidth = 1.5;
+      ctx.fillRect(-18, -10, 24, 20); ctx.strokeRect(-18, -10, 24, 20);
+      ctx.fillStyle = '#77875a'; ctx.fillRect(8, -10, 13, 20); ctx.strokeRect(8, -10, 13, 20);
+      ctx.fillStyle = '#a9d2e8'; ctx.fillRect(16, -8, 3, 16);
+      ctx.fillStyle = teamFill; ctx.beginPath(); ctx.arc(-8, 0, 6, 0, 7); ctx.fill();
+      ctx.fillStyle = '#22282b'; ctx.fillRect(-8, -6, 24, 3); ctx.fillRect(-8, 3, 24, 3);
     } else if (u.cardId === 'u_kamikaze') {
       // Small delta wing with a red warhead
       ctx.fillStyle = '#8a8f7a'; ctx.strokeStyle = '#1b1d16'; ctx.lineWidth = 2;
@@ -1367,6 +1379,13 @@ const Engine = (() => {
     drawStrikes();
     bullets.forEach(b => {
       ctx.save();
+      if (b.fire) {
+        const age = 1 - Math.max(0, b.life) / 0.3;
+        [['rgba(220,50,20,0.55)', 9], ['rgba(255,140,30,0.75)', 6], ['rgba(255,235,130,0.9)', 3]].forEach(([col, r]) => {
+          ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, r * (0.6 + age), 0, 7); ctx.fill();
+        });
+        ctx.restore(); return;
+      }
       if (b.isExplosive) {
         ctx.translate(b.x, b.y); ctx.rotate(b.angle);
         [[-14, 3, 0.4], [-21, 4, 0.25], [-29, 5, 0.14]].forEach(([px, r, o]) => { ctx.fillStyle = `rgba(200,200,200,${o})`; ctx.beginPath(); ctx.arc(px, 0, r, 0, 7); ctx.fill(); });

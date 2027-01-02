@@ -361,3 +361,8 @@ GAME_DATA.packPools.elite.push(...GAME_DATA.throwables.filter(t => t.rarity !== 
   ]);
   add(G.throwables, 'Throwable', [{ id: 'th_smoke', name: 'Smoke Grenade', rarity: 'rare', kind: 'smoke', dmg: 0, radius: 60, range: 150, desc: 'Smoke stops troops aiming into it.' }]);
 })();
+
+// ---- v0.13.1 balance ----
+Object.assign(GAME_DATA.allById.u_para, { rarity: 'legendary' });
+Object.assign(GAME_DATA.allById.u_heli, { weaponType: 'Machine Gun', baseDmg: 17, baseRof: 0.26 });
+Object.assign(GAME_DATA.allById.u_drone, { weaponType: 'Rifle' });

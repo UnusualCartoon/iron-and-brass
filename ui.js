@@ -572,6 +572,17 @@ const UI = (() => {
         });
         slotsEl.appendChild(row);
       }
+      if (card.weaponType) {
+        const row = document.createElement('p');
+        row.className = 'muted';
+        row.textContent = `Built-in weapon: ${card.weaponType}`;
+        slotsEl.appendChild(row);
+      } else if (card.unitClass === 'infantry' && !card.slots.includes('weapon')) {
+        const row = document.createElement('p');
+        row.className = 'muted';
+        row.textContent = 'Built-in weapon: Sidearm';
+        slotsEl.appendChild(row);
+      }
       card.slots.forEach(slot => {
         const grp = document.createElement('div');
         grp.className = 'slot-group';
@@ -803,11 +814,12 @@ const UI = (() => {
     });
     checkCollectorRewards(); save();
     const stacked = {};
-    cards.filter(x => x.c.rarity === 'common').forEach(x => {
+    const isLow = x => x.c.rarity === 'common' || x.c.rarity === 'rare';
+    cards.filter(isLow).forEach(x => {
       const s = stacked[x.c.id] || (stacked[x.c.id] = { c: x.c, isNew: x.isNew, qty: 0 });
       s.qty++;
     });
-    const low = Object.values(stacked), high = cards.filter(x => x.c.rarity !== 'common');
+    const low = Object.values(stacked), high = cards.filter(x => !isLow(x));
     if (!low.length) reveal(high, false);
     else reveal(low, false, high.length ? () => reveal(high, false) : null);
   }
@@ -825,7 +837,7 @@ const UI = (() => {
     m.innerHTML = `<div class="modal-backdrop"></div><div class="workbench-sheet reveal">
       ${forging ? '<div class="anvil"><i>🔨</i><span>✨</span><div></div></div>' : ''}
       <div class="half-grid">${cards.map(({ c, isNew }, i) => {
-        const hide = !forging && c.rarity !== 'common';
+        const hide = !forging && (c.rarity === 'epic' || c.rarity === 'legendary');
         return `<div class="flip ${hide ? 'hide ' + c.rarity : ''}" style="animation-delay:${wait + i * (forging ? 0.45 : 0.07)}s">${halfCard(c, isNew ? 'NEW!' : '×' + (cards[i].qty || state.owned[c.id]))}</div>`;
       }).join('')}</div>
       <button class="btn-primary" style="width:100%"></button></div>`;
