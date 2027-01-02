@@ -90,6 +90,9 @@ const Engine = (() => {
     ];
   }
 
+  // Show the current arena's map behind the start screen
+  function preview(arenaIdx) { if (!ctx || running) return; setMap(arenaIdx); drawStatic(); }
+
   function retreat() { if (running) endBattle(false); }
 
   function start(playerDeckIds, avgPlayerLevel = 1, arenaIdx = 0) {
@@ -1225,5 +1228,5 @@ const Engine = (() => {
     raf = requestAnimationFrame(loop);
   }
 
-  return { retreat, init, start, setKeybinds };
+  return { preview, retreat, init, start, setKeybinds };
 })();

@@ -775,6 +775,7 @@ const UI = (() => {
     let el = document.getElementById('arenaLabel');
     if (!el) { el = document.createElement('div'); el.id = 'arenaLabel'; box.prepend(el); }
     const i = GAME_DATA.arenaFor(state.trophies), next = GAME_DATA.arenas[i + 1];
+    Engine.preview(i);
     el.innerHTML = `<h2>Arena ${i + 1}: ${GAME_DATA.arenas[i].name}</h2><p>🏆 ${state.trophies || 0}${next ? ` (next arena at ${next.at})` : ''}</p>`;
   }
 
@@ -951,7 +952,7 @@ const UI = (() => {
   function resetSave() {
     localStorage.removeItem('ib_save_v9');
     state = JSON.parse(JSON.stringify(DEFAULT_STATE));
-    save(); renderBarracks(); renderArmory();
+    save(); renderBarracks(); renderArmory(); showArena();
     showToast('Save deleted and reset to default.');
   }
 
@@ -1166,6 +1167,7 @@ const UI = (() => {
 
     document.getElementById('playAgainBtn').onclick = () => {
       document.body.classList.remove('in-battle');
+      showArena();
       document.getElementById('resultOverlay').classList.add('hidden');
       document.getElementById('battleOverlay').classList.remove('hidden');
     };
@@ -1176,6 +1178,7 @@ const UI = (() => {
     renderBarracks();
     renderArmory();
     Engine.init();
+    showArena();
     } catch (e) {
       console.error('UI init error:', e);
     }
