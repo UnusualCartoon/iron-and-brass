@@ -45,6 +45,87 @@ const Engine = (() => {
       return px >= x && px <= x + w && py >= y && py <= y + h;
     }));
 
+  // Top half of the Brass Citadel; the bottom half is the same turned around
+  const CITY_TOP = [[176, 20, 9, 210], [185, 221, 30, 9], [96, 66, 66, 9], [96, 66, 9, 60], [100, 250, 44, 9], [135, 250, 9, 46],
+    [150, 276, 62, 9], [222, 252, 9, 52], [222, 252, 34, 9], [340, 97, 74, 9], [340, 97, 9, 166], [290, 254, 59, 9], [405, 97, 9, 190], [248, 296, 110, 9], [84, 18, 70, 40]];
+  const turn = ([x, y, w, h]) => [W - x - w, 720 - y - h, w, h];
+  // Two L-shaped bridges, each made of two rectangles
+  const CITY_BRIDGES = [[100, 318, 100, 40], [100, 356, 50, 46]];
+  CITY_BRIDGES.push(...CITY_BRIDGES.map(turn));
+  let spans = [];
+
+  const inBox = (x, y, [bx, by, bw, bh], pad = 0) => x >= bx - pad && x <= bx + bw + pad && y >= by - pad && y <= by + bh + pad;
+  function walkable(x, y) {
+    if (x < WATER_LEFT_X + 10 || x > W - WATER_LEFT_X - 10 || y < 30 || y > 690) return false;
+    if (y > RIVER_TOP && y < RIVER_BOT && !spans.some(r => inBox(x, y, r))) return false;
+    return !walls.some(w => inBox(x, y, w, 6));
+  }
+  function clear(a, b) {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 8);
+    for (let i = 1; i < n; i++) if (!walkable(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n)) return false;
+    return true;
+  }
+  // Breadth-first search from the goal, so each cell points one step closer to it
+  function route(u, goal) {
+    const S = 12, C = 44, R = 60;
+    const cell = p => Math.max(0, Math.min(R - 1, Math.floor(p.y / S))) * C + Math.max(0, Math.min(C - 1, Math.floor(p.x / S)));
+    const mid = i => ({ x: (i % C + 0.5) * S, y: (Math.floor(i / C) + 0.5) * S });
+    const start = cell(u), end = cell(goal), next = new Map([[end, end]]), queueCells = [end];
+    for (let q = 0; q < queueCells.length && !next.has(start); q++) {
+      const i = queueCells[q];
+      [1, -1, C, -C].forEach(step => {
+        const j = i + step;
+        if (j < 0 || j >= C * R || next.has(j)) return;
+        const p = mid(j);
+        if (j !== start && !walkable(p.x, p.y)) return;
+        next.set(j, i); queueCells.push(j);
+      });
+    }
+    if (!next.has(start)) return null;
+    let i = next.get(start), best = mid(i);
+    for (let k = 0; k < 8 && i !== end; k++) { i = next.get(i); if (clear(u, mid(i))) best = mid(i); }
+    return best;
+  }
+
+  function drawCitadel() {
+    const box = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    const disc = (c, x, y, r) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+    // cobbles, then water between the shores
+    ctx.strokeStyle = 'rgba(40,30,15,0.18)'; ctx.lineWidth = 1;
+    for (let y = 30; y < 700; y += 16) for (let x = 90 + (y % 32 ? 9 : 0); x < 424; x += 18) ctx.strokeRect(x, y, 16, 13);
+    box('#10384f', 80, RIVER_TOP - 6, W - 160, RIVER_BOT - RIVER_TOP + 12);
+    ctx.strokeStyle = 'rgba(150,200,220,0.35)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 14; i++) { const x = 160 + (i * 47) % 190, y = 328 + (i % 4) * 20; ctx.beginPath(); ctx.arc(x + Math.sin(animTime + i) * 4, y, 7, 0.3, 2.8); ctx.stroke(); }
+    // brass plated bridges with rivets and spiked pillars
+    CITY_BRIDGES.forEach(([x, y, w, h]) => box('#3b2a12', x - 3, y - 2, w + 6, h + 4));
+    CITY_BRIDGES.forEach(([x, y, w, h]) => {
+      box('#a9813a', x, y, w, h);
+      for (let py = y + 3; py < y + h - 4; py += 10) { box('#c9a24f', x + 3, py, w - 6, 6); disc('#5a4017', x + 7, py + 3, 1.6); disc('#5a4017', x + w - 7, py + 3, 1.6); }
+    });
+    [[98, 320], [98, 400], [152, 400], [152, 358], [202, 318], [202, 356]].flatMap(([x, y]) => [[x, y], [W - x, 720 - y]]).forEach(([x, y]) => {
+      box('#4a3614', x - 5, y - 4, 10, 10); box('#c99a45', x - 3, y - 20, 6, 20); box('#e8c56a', x - 5, y - 14, 10, 3);
+      ctx.fillStyle = '#e8c56a'; ctx.beginPath(); ctx.moveTo(x - 5, y - 20); ctx.lineTo(x, y - 31); ctx.lineTo(x + 5, y - 20); ctx.fill();
+    });
+    // turret platforms
+    [146, 374].forEach(x => [215, 505].forEach(y => { disc('#4a3614', x, y, 30); disc('#b98f3f', x, y, 27); disc('#6d5326', x, y, 22); }));
+    walls.filter((w, i) => !(w[2] === 70)).forEach(([x, y, w, h]) => {
+      box('rgba(0,0,0,0.35)', x + 3, y + 4, w, h); box('#5b4a36', x, y, w, h); box('#caa052', x, y, w > h ? w : 4, w > h ? 4 : h);
+      for (let i = 5; i < Math.max(w, h); i += 14) disc('#f0d488', w > h ? x + i : x + w / 2 + 1, w > h ? y + h / 2 + 1 : y + i, 1.5);
+    });
+    // domed hall, chimneys and clock tower in opposite corners
+    const landmark = (ox, oy) => {
+      box('#6d5636', ox, oy + 18, 28, 24); disc('#d9ad52', ox + 14, oy + 18, 14); box('#d9ad52', ox + 12, oy - 2, 4, 8); disc('#2a2118', ox + 14, oy + 31, 5);
+      [32, 42].forEach((cx, k) => {
+        box('#574330', ox + cx, oy + 12, 7, 30); box('#caa052', ox + cx - 1, oy + 12, 9, 4);
+        for (let i = 0; i < 3; i++) { const t = (animTime * 0.5 + i / 3 + k * 0.2) % 1; disc(`rgba(215,210,200,${0.5 * (1 - t)})`, ox + cx + 3 + t * 9, oy + 9 - t * 26, 3 + t * 5); }
+      });
+      box('#7a6040', ox + 52, oy + 8, 18, 34); ctx.fillStyle = '#d9ad52'; ctx.beginPath(); ctx.moveTo(ox + 50, oy + 8); ctx.lineTo(ox + 61, oy - 10); ctx.lineTo(ox + 72, oy + 8); ctx.fill();
+      disc('#f4ecd4', ox + 61, oy + 18, 7);
+      ctx.strokeStyle = '#2a2118'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ox + 61, oy + 13); ctx.lineTo(ox + 61, oy + 18); ctx.lineTo(ox + 65, oy + 20); ctx.stroke();
+    };
+    landmark(84, 18); landmark(W - 154, 662);
+  }
+
   function setMap(arenaIdx) {
     const pool = ['grass', 'snow', 'desert', 'city', 'crater'].slice(0, arenaIdx + 1);
     if (arenaIdx >= 1) pool.push('jungle');
@@ -63,12 +144,14 @@ const Engine = (() => {
     if (mapId === 'crater') mapTrenches = [[200, 265], [320, 285], [140, 455], [380, 465], [260, 235], [260, 500]].map(([x, y]) => ({ x, y, hp: 1 }));
     gaps = mapId === 'city' ? [[122, 170], [236, 284], [350, 398]] : mapId === 'crater' ? [[110, 180], [225, 295], [340, 410]]
       : mapId === 'airfield' ? [[88, 432]] : [[BRIDGE_X1, BRIDGE_X2], [CAUSEWAY_X1, CAUSEWAY_X2]];
-    walls = mapId === 'city' ? [[116, 268, 50, 10], [354, 268, 50, 10], [232, 246, 56, 10], [116, 444, 50, 10], [354, 444, 50, 10], [232, 466, 56, 10]] : [];
+    walls = mapId === 'city' ? [...CITY_TOP, ...CITY_TOP.map(turn)] : [];
+    if (mapId === 'city') gaps = [[100, 150], [370, 420]];
     rooms = mapId === 'ruins' ? [[205, 252], [315, 252], [205, 468], [315, 468]] : [];
     if (rooms.length) {
       walls = [[92, 300, 30, 9], [400, 300, 30, 9], [92, 420, 30, 9], [400, 420, 30, 9]];
       rooms.forEach(([x, y]) => walls.push([x - 36, y - 30, 8, 58], [x + 28, y - 30, 8, 58]));
     }
+    spans = mapId === 'city' ? CITY_BRIDGES : gaps.map(([l, r]) => [l, RIVER_TOP, r - l, RIVER_BOT - RIVER_TOP]);
     grass = mapId === 'jungle' ? [[115, 270], [260, 250], [405, 290], [120, 455], [265, 480], [400, 440]] : [];
   }
 
@@ -153,8 +236,8 @@ const Engine = (() => {
     strikes = [];
     smokes = [];
     aiEnergy = 5;
-    buildEnemyDeck();
     deckIds = [...playerDeckIds];
+    buildEnemyDeck();
     aiLevel = Math.max(arena.level, Math.round(avgPlayerLevel));
     const shuffled = [...deckIds].sort(() => Math.random() - 0.5);
     hand = shuffled.slice(0, 4);
@@ -566,7 +649,7 @@ const Engine = (() => {
   function priority(u) {
     if (isMarksman(u)) return t => threat(t) + (u.cardId === 'u_sniper' && t.moveType === 'air' ? 10000 : 0);
     if (u.cardId === 'u_grenadier') return (t, list) => crowd(t, list);
-    if (u.cardId === 'u_scout') return t => 1 - t.hp / (t.maxHp || t.hp);
+    if (u.cardId === 'u_pistolier') return t => 1 - t.hp / (t.maxHp || t.hp);
     if (u.cardId === 'u_jet' || u.cardId === 'u_aatruck') return t => (t.moveType === 'air' ? 1 : 0);
     if (u.unitClass === 'vehicle' && u.moveType === 'ground') return t => (t.unitClass === 'vehicle' || t.isBuilding || !t.cardId ? 1 : 0);
     return null;
@@ -605,8 +688,18 @@ const Engine = (() => {
     if (u.moveType !== 'ground') return;
     const inRiver = u.y > RIVER_TOP - 2 && u.y < RIVER_BOT + 2;
     walls.forEach(([x, y, w, h]) => {
-      if (u.x > x - 8 && u.x < x + w + 8 && u.y > y - 8 && u.y < y + h + 8) u.x = u.x < x + w / 2 ? x - 8 : x + w + 8;
+      if (!inBox(u.x, u.y, [x, y, w, h], 5)) return;
+      const out = [[u.x - (x - 6), 'x', x - 6], [x + w + 6 - u.x, 'x', x + w + 6], [u.y - (y - 6), 'y', y - 6], [y + h + 6 - u.y, 'y', y + h + 6]].sort((p, q) => p[0] - q[0])[0];
+      u[out[1]] = out[2];
     });
+    if (mapId === 'city' && u.y > RIVER_TOP && u.y < RIVER_BOT) {
+      if (!spans.some(r => inBox(u.x, u.y, r))) {
+        const near = spans.map(([x, y, w, h]) => ({ x: Math.max(x, Math.min(x + w, u.x)), y: Math.max(y, Math.min(y + h, u.y)) }))
+          .sort((p, q) => Math.hypot(p.x - u.x, p.y - u.y) - Math.hypot(q.x - u.x, q.y - u.y))[0];
+        u.x = near.x; u.y = near.y;
+      }
+      return;
+    }
     if (inRiver) {
       if (!gaps.some(([l, r]) => u.x >= l + 6 && u.x <= r - 6)) {
         const [l, r] = gaps.slice().sort((p, q) => Math.abs(u.x - (p[0] + p[1]) / 2) - Math.abs(u.x - (q[0] + q[1]) / 2))[0];
@@ -649,6 +742,20 @@ const Engine = (() => {
   function moveUnit(u, targetObj, dist, dt) {
     if (u.isBuilding || u.isTrap || u.speed <= 0) return;
     const fwd = u.team === 'player' ? -1 : 1;
+    if (walls.length && u.moveType === 'ground' && targetObj) {
+      u.wpT = (u.wpT || 0) - dt;
+      if (u.wpT <= 0 || !u.wp || Math.hypot(u.wp.x - u.x, u.wp.y - u.y) < 5) {
+        u.wpT = 0.4;
+        u.wp = clear(u, targetObj) ? targetObj : route(u, targetObj);
+      }
+      if (u.wp) {
+        const dx = u.wp.x - u.x, dy = u.wp.y - u.y, d = Math.hypot(dx, dy) || 1;
+        u.x += dx / d * u.speed * dt; u.y += dy / d * u.speed * dt;
+        u.angle = Math.atan2(dy, dx);
+        clampToLand(u);
+        return;
+      }
+    }
     if ((isMarksman(u) || u.cardId === 'u_grenadier') && entities.some(v => v !== u && v.team === u.team && v.hp > 0 && v.unitClass === 'vehicle' && v.moveType === 'ground' &&
       Math.hypot(v.x - u.x, v.y - u.y) < 130 && (u.y - v.y) * fwd > -20)) return;
     if (u.dug && u.dug.hp > 0 && !(targetObj && dist < 190)) return;
@@ -711,7 +818,7 @@ const Engine = (() => {
   }
 
   const DECKS = [
-    'u_rifleman u_scout u_smg u_shotgunner u_pistolier u_para u_jet m_smoke',
+    'u_rifleman u_pistolier u_smg u_shotgunner u_pistolier u_para u_jet m_smoke',
     'u_ltank u_htank u_engineer u_rifleman u_grenadier u_aatruck b_mgnest m_arty',
     'u_heli u_jet u_bomber u_drone u_kamikaze u_rifleman u_aatruck m_missile',
     'u_mortar u_sniper u_dmr u_medic u_lmg u_ltank b_turret m_airstrike m_arty',
@@ -720,6 +827,11 @@ const Engine = (() => {
   ];
   let aiHand = [], aiQueue = [], aiStrikeCd = 0, aiVehicleCd = 0;
   function buildEnemyDeck() {
+    if (mode === 'random') {
+      const same = deckIds.map(id => GAME_DATA.allById[id]).sort(() => Math.random() - 0.5);
+      aiHand = same.slice(0, 4); aiQueue = same.slice(4); aiStrikeCd = 12; aiVehicleCd = 0; aiNext = null;
+      return;
+    }
     const ok = c => c && arena.rarities.includes(c.rarity);
     const shuffle = l => l.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
     const preset = mode === 'random' ? [] : DECKS[Math.floor(Math.random() * DECKS.length)].split(' ');
@@ -731,12 +843,23 @@ const Engine = (() => {
   }
   function aiPlay(card) {
     aiEnergy -= card.cost;
+    if (mode === 'shared') {
+      // The card leaves the one hand both sides are using
+      const at = hand.indexOf(card.id);
+      if (at >= 0 && queue.length) {
+        hand[at] = queue.shift(); queue.push(card.id);
+        if (selectedHandIdx === at) selectedHandIdx = -1;
+        renderHand();
+      }
+      return;
+    }
     const i = aiHand.indexOf(card);
     if (aiQueue.length) { aiHand[i] = aiQueue.shift(); aiQueue.push(card); }
   }
 
   function aiTurn() {
     aiTimer = 0.8;
+    if (mode === 'shared') { aiHand = hand.map(id => GAME_DATA.allById[id]); aiTimer = 1.2; }
     const rand = list => list[Math.floor(Math.random() * list.length)];
     const foes = entities.filter(u => u.team === 'player' && u.hp > 0 && !u.isBuilding && !u.isTrap);
     const threat = foes.filter(u => u.y < RIVER_BOT + 30).sort((a, b) => a.y - b.y)[0];
@@ -764,7 +887,7 @@ const Engine = (() => {
         return;
       }
     }
-    if (aiEnergy < aiNext.cost || (!threat && aiEnergy < Math.min(8, aiNext.cost + 3))) return;
+    if (aiEnergy < aiNext.cost || (mode !== 'shared' && !threat && aiEnergy < Math.min(8, aiNext.cost + 3))) return;
     const left = threat ? threat.x < W / 2 : Math.random() < 0.5;
     if (aiNext.type === 'Building') spawnBuildingOrTrap(aiNext, 'enemy', left ? 146 : 374, 275);
     else {
@@ -790,7 +913,7 @@ const Engine = (() => {
     document.getElementById('battleTimerText').textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
     syncHandAffordability();
 
-    aiEnergy = Math.min(10, aiEnergy + baseRegen * arena.regen * (timer < 60 ? 1.3 : 1) * dt);
+    aiEnergy = Math.min(10, aiEnergy + baseRegen * (mode === 'shared' ? 1 : arena.regen * (timer < 60 ? 1.3 : 1)) * dt);
     aiTimer -= dt;
     aiStrikeCd -= dt;
     aiVehicleCd -= dt;
@@ -1125,7 +1248,7 @@ const Engine = (() => {
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(W / 2 + x, cy + y - 13); ctx.lineTo(W / 2 + x + 3, cy + y - 5); ctx.lineTo(W / 2 + x - 3, cy + y - 5); ctx.fill();
       });
     }
-    if (['city', 'crater', 'airfield'].includes(mapId)) {
+    if (['crater', 'airfield'].includes(mapId)) {
       const h = RIVER_BOT - RIVER_TOP;
       ctx.fillStyle = '#123f5c'; ctx.fillRect(84, RIVER_TOP - 4, W - 168, h + 8);
       gaps.forEach(([l, r]) => {
@@ -1141,21 +1264,8 @@ const Engine = (() => {
       ctx.fillStyle = '#6f716c'; ctx.fillRect(x - 28, y - 30, 56, 58);
       ctx.fillStyle = '#55574f'; [[-18, -16], [8, 4], [-6, 14], [14, -20]].forEach(([a, b]) => ctx.fillRect(x + a, y + b, 9, 6));
     });
-    if (mapId === 'city') {
-      const gear = (x, y, r) => {
-        ctx.strokeStyle = '#c99a45'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
-        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.lineTo(x + Math.cos(a) * (r + 6), y + Math.sin(a) * (r + 6)); ctx.stroke(); }
-      };
-      gear(110, 190, 14); gear(410, 530, 14); gear(260, 285, 10); gear(260, 435, 10);
-      [[112, 120], [408, 120], [112, 600], [408, 600]].forEach(([x, y]) => {
-        [['#5a4320', 20], ['#b0852f', 15], ['#e8c56a', 7]].forEach(([c, r]) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); });
-      });
-      gaps.forEach(([l, r]) => {
-        ctx.fillStyle = '#c99a45'; ctx.fillRect(l, RIVER_TOP - 10, 5, RIVER_BOT - RIVER_TOP + 20); ctx.fillRect(r - 5, RIVER_TOP - 10, 5, RIVER_BOT - RIVER_TOP + 20);
-        for (let y = RIVER_TOP; y < RIVER_BOT; y += 16) { ctx.fillRect(l + 10, y, 4, 4); ctx.fillRect(r - 14, y, 4, 4); }
-      });
-    }
-    walls.forEach(([x, y, w, hh]) => {
+    if (mapId === 'city') drawCitadel();
+    if (mapId !== 'city') walls.forEach(([x, y, w, hh]) => {
       ctx.fillStyle = '#2c2f2d'; ctx.fillRect(x, y + 3, w, hh + 2);
       if (mapId === 'ruins') { ctx.fillStyle = '#b9b8b0'; ctx.fillRect(x, y - 2, w, hh); ctx.fillStyle = '#6a6c66'; ctx.fillRect(x + w / 3, y + hh / 3, 4, 3); }
       else { ctx.fillStyle = '#b08d57'; for (let i = 0; i < w - 4; i += 13) ctx.fillRect(x + i, y - 2, 11, hh); }

@@ -161,6 +161,7 @@ const UI = (() => {
     document.getElementById('freePackCount').textContent = state.victoryPacks;
     document.getElementById('victoryBtnCount').textContent = state.victoryPacks;
     document.getElementById('deckCount').textContent = state.deck.length;
+    document.getElementById('deckCount').nextSibling.textContent = `/${state.deckSlot === 5 ? 8 : 6})`;
   }
 
   function getCardLevel(cardId) { return state.levels[cardId] || 1; }
@@ -352,10 +353,10 @@ const UI = (() => {
     let bar = document.getElementById('deckSlots');
     if (!bar) { bar = document.createElement('div'); bar.id = 'deckSlots'; bar.className = 'pill-filter-bar'; bar.style.marginBottom = '10px'; deckEl.before(bar); }
     bar.innerHTML = '';
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       const btn = document.createElement('button');
       btn.className = 'pill-btn' + (i === (state.deckSlot || 0) ? ' active' : '');
-      btn.textContent = 'Deck ' + (i + 1);
+      btn.textContent = i === 5 ? 'Big (8)' : 'Deck ' + (i + 1);
       btn.onclick = () => {
         state.decks = state.decks || [];
         state.decks[state.deckSlot || 0] = [...state.deck];
@@ -763,7 +764,8 @@ const UI = (() => {
     if (state.deck.includes(cid)) {
       state.deck = state.deck.filter(x => x !== cid);
     } else {
-      if (state.deck.length >= 6) { showToast('Deck limit is 6 cards. Remove one first.'); return; }
+      const limit = state.deckSlot === 5 ? 8 : 6;
+      if (state.deck.length >= limit) { showToast(`Deck limit is ${limit} cards. Remove one first.`); return; }
       state.deck.push(cid);
     }
     save(); renderBarracks();
@@ -872,25 +874,26 @@ const UI = (() => {
 
   const MODES = {
     standard: ['Standard', 'Your deck. Trophies and Victory Packs on the line.'],
-    random: ['Random', '8 random cards, even ones you don’t own. Coins only.'],
-    collection: ['Collection', '8 cards drawn from everything you own. Coins only.'],
+    random: ['Random', 'Both sides get the same random deck. Win a Victory Pack.'],
+    shared: ['Shared Deck', 'One hand for both sides. Race for the good cards. Win a Victory Pack.'],
+    big: ['Big Deck', 'Your 8-card deck, built in Barracks. Coins only.'],
     infantry: ['Infantry', 'Foot soldiers only, for both sides. Coins only.']
   };
   let gameMode = 'standard';
 
   function modeDeck() {
-    if (gameMode === 'standard') return state.deck;
-    const all = [...GAME_DATA.units, ...GAME_DATA.heals, ...GAME_DATA.manuals, ...GAME_DATA.buildings, ...GAME_DATA.traps];
-    let pool = gameMode === 'random' ? all : gameMode === 'infantry' ? GAME_DATA.units.filter(c => c.unitClass === 'infantry') : all.filter(c => state.owned[c.id] > 0);
-    // Infantry mode lends you soldiers if you own too few
-    if (gameMode === 'infantry' && pool.filter(c => state.owned[c.id] > 0).length >= 6) pool = pool.filter(c => state.owned[c.id] > 0);
-    // Weighted shuffle so a large pile of commons doesn't bury the rarer cards
-    const count = {};
-    pool.forEach(c => { count[c.rarity] = (count[c.rarity] || 0) + 1; });
-    const weight = c => gameMode === 'collection' ? { common: 4, rare: 3, epic: 2, legendary: 1 }[c.rarity] / count[c.rarity] : 1;
-    const order = pool.map(c => [Math.pow(Math.random(), 1 / weight(c)), c]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
-    const units = order.filter(c => c.type === 'Unit').slice(0, 5);
-    return [...units, ...order.filter(c => !units.includes(c))].slice(0, 8).map(c => c.id);
+    const slot = state.deckSlot || 0, saved = i => i === slot ? state.deck : (state.decks?.[i] || []);
+    if (gameMode === 'standard') return slot === 5 ? saved(0) : state.deck;
+    if (gameMode === 'big') return saved(5);
+    const shuffle = list => list.map(c => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map(x => x[1].id);
+    const infantry = GAME_DATA.units.filter(c => c.unitClass === 'infantry');
+    if (gameMode === 'infantry') {
+      const mine = infantry.filter(c => state.owned[c.id] > 0);
+      return shuffle(mine.length >= 6 ? mine : infantry).slice(0, 8);
+    }
+    const size = gameMode === 'shared' ? 12 : 8;
+    const units = shuffle(GAME_DATA.units).slice(0, size - 3);
+    return [...units, ...shuffle([...GAME_DATA.manuals, ...GAME_DATA.buildings]).slice(0, 3)];
   }
 
   function showArena() {
@@ -919,9 +922,9 @@ const UI = (() => {
   // Updates trophies and coins after a battle and returns the result lines
   function battleResult(win) {
     if (gameMode !== 'standard') {
-      const pay = win ? 120 : 0;
-      state.coins += pay; state.nextMap = null; save(); showArena();
-      return `<div><strong>+${pay}</strong> Coins (${MODES[gameMode][0]} mode)</div>`;
+      const pay = win ? 120 : 0, pack = win && (gameMode === 'random' || gameMode === 'shared');
+      state.coins += pay; if (pack) state.victoryPacks += 1; state.nextMap = null; save(); showArena();
+      return `<div><strong>+${pay}</strong> Coins (${MODES[gameMode][0]} mode)</div>` + (pack ? '<div><strong>+1</strong> Free Victory Pack</div>' : '');
     }
     state.nextMap = null;
     const before = GAME_DATA.arenaFor(state.trophies);
@@ -1351,7 +1354,9 @@ const UI = (() => {
     };
 
     document.getElementById('startBattleBtn').onclick = () => {
-      if (gameMode === 'standard' && state.deck.length < 4) {
+      const need = gameMode === 'big' ? 8 : 4;
+      if (gameMode === 'big' && modeDeck().length < need) { showToast('Build your 8-card deck in Barracks (Big deck).'); return; }
+      if (gameMode === 'standard' && modeDeck().length < need) {
         showToast('Add at least 4 cards to your Battle Deck before starting!');
         return;
       }
