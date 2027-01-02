@@ -155,6 +155,7 @@ const UI = (() => {
   function updateTopBar() {
     document.getElementById('coinCount').textContent = state.coins;
     document.getElementById('scrapCount').textContent = state.scrap;
+    document.getElementById('techCount').textContent = state.tech || 0;
     document.getElementById('freePackCount').textContent = state.victoryPacks;
     document.getElementById('victoryBtnCount').textContent = state.victoryPacks;
     document.getElementById('deckCount').textContent = state.deck.length;
@@ -686,7 +687,7 @@ const UI = (() => {
     } else if (card.type === 'Manual' || card.type === 'Trap') {
       el.innerHTML = `
         <div class="stat-row"><span>LEVEL</span><strong>Lv.${lvl} → Lv.${lvl + 1}</strong></div>
-        <div class="stat-row"><span>HP</span><strong>${Math.round((card.hp || 0) * mult)} → ${Math.round((card.hp || 0) * nextMult)}</strong></div>
+        ${card.hp ? `<div class="stat-row"><span>HP</span><strong>${Math.round(card.hp * mult)} → ${Math.round(card.hp * nextMult)}</strong></div>` : ''}
         <div class="stat-row"><span>DMG</span><strong>${Math.round((card.dmg || 0) * mult)} → ${Math.round((card.dmg || 0) * nextMult)}</strong></div>
       `;
     } else if (card.type === 'Building') {
@@ -775,6 +776,62 @@ const UI = (() => {
     document.getElementById('swipeFill').style.width = '0%';
     document.getElementById('swipeHandle').style.left = '2px';
     document.getElementById('packModal').classList.remove('hidden');
+  }
+
+  function openPacks(tier, n) {
+    const cost = { standard: 150, tactical: 300, elite: 500 }[tier];
+    if (tier === 'victory') {
+      if (state.victoryPacks < n) { showToast(`You need ${n} Victory Packs.`); return; }
+      state.victoryPacks -= n;
+    } else {
+      if (state.coins < cost * n) { showToast(`Need ${cost * n} Coins.`); return; }
+      state.coins -= cost * n;
+    }
+    setBoost();
+    const got = [];
+    for (let i = 0; i < n; i++) got.push(...GAME_DATA.rollPack(tier));
+    const cards = got.map(c => {
+      const isNew = !state.owned[c.id];
+      state.owned[c.id] = (state.owned[c.id] || 0) + 1;
+      if (c.unitClass === 'infantry' && c.defaultWeapon) state.owned[c.defaultWeapon] = state.owned[c.defaultWeapon] || 1;
+      return { c, isNew };
+    });
+    checkCollectorRewards(); save();
+    reveal(cards, false);
+  }
+
+  function halfCard(c, extra) {
+    return `<div class="half ${c.rarity}">${Sprites.getCardSVG(c)}<b>${c.name}</b><small>${c.rarity} · ${extra}</small></div>`;
+  }
+
+  // Shows new cards. Packs keep epics and legendaries face down; the forge flips each in turn.
+  function reveal(cards, forging) {
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.style.zIndex = 200;
+    const wait = forging ? 1.5 : 0;
+    m.innerHTML = `<div class="modal-backdrop"></div><div class="workbench-sheet reveal">
+      ${forging ? '<div class="anvil"><i>🔨</i><span>✨</span><div></div></div>' : ''}
+      <div class="half-grid">${cards.map(({ c, isNew }, i) => {
+        const hide = !forging && (c.rarity === 'epic' || c.rarity === 'legendary');
+        return `<div class="flip ${hide ? 'hide ' + c.rarity : ''}" style="animation-delay:${wait + i * (forging ? 0.45 : 0.07)}s">${halfCard(c, isNew ? 'NEW!' : '×' + state.owned[c.id])}</div>`;
+      }).join('')}</div>
+      <button class="btn-primary" style="width:100%"></button></div>`;
+    const btn = m.querySelector('button');
+    const label = () => { btn.textContent = m.querySelector('.hide') ? 'REVEAL ALL' : 'DONE'; };
+    const skip = () => { m.querySelector('.anvil')?.remove(); m.querySelectorAll('.flip').forEach(el => { el.style.animationDelay = '0s'; }); };
+    m.onclick = ev => {
+      const hidden = ev.target.closest('.hide');
+      if (ev.target === btn) {
+        if (!m.querySelector('.hide')) { m.remove(); return; }
+        skip(); m.querySelectorAll('.hide').forEach(el => el.classList.remove('hide'));
+      } else if (hidden) { hidden.classList.remove('hide'); Sound.flip('legendary'); }
+      else if (forging) skip();
+      label();
+    };
+    label();
+    document.body.appendChild(m);
+    if (forging) setTimeout(() => m.querySelector('.anvil')?.remove(), 1500);
   }
 
   function showArena() {
@@ -910,6 +967,7 @@ const UI = (() => {
     renderBarracks(); renderArmory();
   }
 
+  const forgeQ = { text: '', rar: 'all', type: 'all' };
   function craftWithScrap() {
     const f = state.forge = state.forge || { max: 1 };
     const gear = [...GAME_DATA.weapons, ...GAME_DATA.vehicleParts, ...GAME_DATA.armor, ...GAME_DATA.throwables];
@@ -929,12 +987,28 @@ const UI = (() => {
         <h3>By type</h3>
         ${f.type ? ['Weapon', 'Armor', 'Vehicle Part', 'Throwable'].map(t => btn('type:' + t, `${t} (10 Scrap, 2 Tech)`, have(10, 2))).join('') : btn('buy:type', 'UNLOCK (400¢)')}
         <h3>Specific item</h3>
-        ${f.target ? `<select id="forgePick" style="width:100%;padding:8px">${gear.map(c => `<option value="${c.id}" ${c === picked ? 'selected' : ''}>${c.name} (${c.rarity})</option>`).join('')}</select>
-          ${btn('target', `FORGE (20 Scrap, ${techFor(picked)} Tech)`, have(20, techFor(picked)))}<p class="muted">Upgrade discount: ${off}%</p>` : btn('buy:target', 'UNLOCK (800¢)')}
+        ${f.target ? `<input id="forgeSearch" class="forge-in" placeholder="Search items" value="${forgeQ.text.replace(/"/g, '')}">
+          ${[['rar', ['all', 'common', 'rare', 'epic', 'legendary']], ['type', ['all', 'Weapon', 'Armor', 'Vehicle Part', 'Throwable']]].map(([k, list]) =>
+            `<div class="pill-filter-bar">${list.map(v => `<button class="pill-btn ${forgeQ[k] === v ? 'active' : ''}" data-f="${k}:${v}">${v}</button>`).join('')}</div>`).join('')}
+          <div class="half-grid" id="forgeGrid">${gear.map(c => `<div class="tile ${c === picked ? 'picked' : ''}" data-pick="${c.id}" data-rar="${c.rarity}" data-type="${c.type}">${halfCard(c, '×' + (state.owned[c.id] || 0))}</div>`).join('')}</div>
+          ${btn('target', `FORGE ${picked.name} (20 Scrap, ${techFor(picked)} Tech)`, have(20, techFor(picked)))}<p class="muted">Upgrade discount: ${off}%</p>` : btn('buy:target', 'UNLOCK (800¢)')}
         ${btn('close', 'CLOSE')}
       </div>`;
-    m.onchange = ev => { f.pick = ev.target.value; craftWithScrap(); };
+    const filter = () => m.querySelectorAll('.tile').forEach(t => {
+      t.hidden = !(t.textContent.toLowerCase().includes(forgeQ.text.toLowerCase()) && (forgeQ.rar === 'all' || forgeQ.rar === t.dataset.rar) && (forgeQ.type === 'all' || forgeQ.type === t.dataset.type));
+    });
+    filter();
+    m.oninput = ev => { forgeQ.text = ev.target.value; filter(); };
+    const redraw = () => {
+      const top = m.querySelector('.workbench-sheet').scrollTop, inner = m.querySelector('#forgeGrid')?.scrollTop;
+      craftWithScrap();
+      m.querySelector('.workbench-sheet').scrollTop = top;
+      if (inner) m.querySelector('#forgeGrid').scrollTop = inner;
+    };
     m.onclick = ev => {
+      const pick = ev.target.closest('[data-pick]'), pill = ev.target.closest('[data-f]');
+      if (pick) { f.pick = pick.dataset.pick; redraw(); return; }
+      if (pill) { const [k, v] = pill.dataset.f.split(':'); forgeQ[k] = v; redraw(); return; }
       const el = ev.target.closest('[data-act]');
       if (!el || el.disabled) return;
       const [act, arg] = el.dataset.act.split(':');
@@ -963,8 +1037,8 @@ const UI = (() => {
       }
       state.owned.i_scrap = state.scrap;
       checkCollectorRewards(); save(); renderArmory();
-      if (got.length) { Sound.flip(got[0].rarity); showToast('Forged: ' + got.map(c => c.name).join(', ')); }
-      craftWithScrap();
+      redraw();
+      if (got.length) { Sound.flip(got[0].rarity); reveal(got.map(c => ({ c, isNew: state.owned[c.id] === 1 })), true); }
     };
   }
 
@@ -1239,7 +1313,7 @@ const UI = (() => {
 
   return {
     getThrowable, openCardModal, closeLoadout, toggleDeckCurrent, upgradeCurrentCard,
-    openPackModal, flipAllRevealed, closePackModal, craftWithScrap, toggleOddsBox, openPackOdds, battleResult,
+    openPackModal, flipAllRevealed, closePackModal, craftWithScrap, toggleOddsBox, openPacks, openPackOdds, battleResult,
     switchTab, exportSave, importSave, resetSave, closeDebug, openChecklistModal, closeChecklistModal, claimChecklistItem, claimFullChecklistBonus, cycleArmorySort,
     computeUnitStats, getEquippedWeapon, getCardLevel,
     addCoins: (n) => { state.coins += n; save(); },

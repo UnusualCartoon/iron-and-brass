@@ -11,6 +11,7 @@ const Engine = (() => {
   let hand = [], queue = [];
   let entities = [], bullets = [], bombs = [], fx = [];
   let towers = [];
+  let strikes = [];
   let mapId = 'grass', mapTrenches = [], crossings = null;
   const THEMES = {
     grass: null,
@@ -98,6 +99,7 @@ const Engine = (() => {
   function start(playerDeckIds, avgPlayerLevel = 1, arenaIdx = 0) {
     arena = GAME_DATA.arenas[arenaIdx];
     setMap(arenaIdx);
+    strikes = [];
     aiEnergy = 5;
     deckIds = [...playerDeckIds];
     aiLevel = Math.max(arena.level, Math.round(avgPlayerLevel));
@@ -356,9 +358,64 @@ const Engine = (() => {
     const lvl = team === 'player' ? UI.getCardLevel(card.id) : aiLevel;
     const mult = 1 + (lvl - 1) * 0.12;
     const dmg = Math.round(card.dmg * mult);
-    Sound.shot('Explosive');
-    fx.push({ x, y, r: card.radius, maxR: card.radius, life: 0.45, color: '#ff8a47', fill: true });
-    applySplash(x, y, card.radius, dmg, team, { isExplosive: true });
+    // Each hit: when it lands, where, blast size and damage
+    const at = (t, dx, dy, r, d) => ({ t, x: x + dx, y: y + dy, r, d: Math.round(d) });
+    let hits = [at(0, 0, 0, card.radius, dmg)], kind = card.id;
+    if (kind === 'm_airstrike') hits = [[0, 55], [-38, 25], [34, 5], [-18, -30], [26, -52]].map(([dx, dy], i) => at(0.7 + i * 0.09, dx, team === 'player' ? dy : -dy, 46, dmg * 0.45));
+    if (kind === 'm_arty') hits = [[-40, -20], [35, 30], [25, -40], [-25, 35]].map(([dx, dy], i) => at(0.6 + i * 0.4, dx, dy, 52, dmg * 0.55));
+    if (kind === 'm_smoke') hits = [at(2.6, 0, 0, 80, dmg * 2.1)];
+    strikes.push({ kind, team, x, y, t: 0, hits, end: hits[hits.length - 1].t + 0.6 });
+    Sound.shot(kind === 'm_missile' ? 'Explosive' : 'Bomb');
+  }
+
+  function updateStrikes(dt) {
+    strikes = strikes.filter(s => {
+      s.t += dt;
+      s.hits.forEach(h => {
+        if (h.done || s.t < h.t) return;
+        h.done = true;
+        Sound.shot('Explosive');
+        fx.push({ x: h.x, y: h.y, r: h.r, maxR: h.r, life: 0.45, color: '#ff8a47', fill: true });
+        applySplash(h.x, h.y, h.r, h.d, s.team, { isExplosive: true });
+      });
+      return s.t < s.end;
+    });
+  }
+
+  // A finned bomb seen from above-ish; height shrinks as it falls
+  function drawBomb(x, y, fall, size) {
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, size * (1.5 - fall), size * 0.7 * (1.5 - fall), 0, 0, 7); ctx.fill();
+    ctx.save(); ctx.translate(x, y - fall * 60);
+    ctx.fillStyle = '#3f4a3a'; ctx.strokeStyle = '#11150f'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(0, 0, size * 0.55, size, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillRect(-size * 0.8, -size * 1.4, size * 1.6, size * 0.4); ctx.fillRect(-1.5, -size * 1.5, 3, size * 0.7);
+    ctx.fillStyle = '#e5b53c'; ctx.fillRect(-size * 0.5, size * 0.3, size, 2.5);
+    ctx.restore();
+  }
+
+  function drawPlane(x, y, up) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(1.6, up ? 1.6 : -1.6);
+    ctx.fillStyle = '#8b969c'; ctx.strokeStyle = '#1b2226'; ctx.lineWidth = 1.2; ctx.beginPath();
+    [[0, -22], [4, -6], [24, 6], [24, 11], [4, 7], [3, 15], [10, 20], [10, 23], [0, 20], [-10, 23], [-10, 20], [-3, 15], [-4, 7], [-24, 11], [-24, 6], [-4, -6]].forEach(([px, py]) => ctx.lineTo(px, py));
+    ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+
+  function drawStrikes() {
+    strikes.forEach(s => {
+      const up = s.team === 'player', dir = up ? 1 : -1;
+      s.hits.forEach(h => {
+        const left = h.t - s.t;
+        if (s.kind === 'm_arty' && left > 0 && left < 0.5) drawBomb(h.x, h.y, left * 2, 6);
+        if (s.kind === 'm_smoke' && left > 0 && left < 0.6) drawBomb(h.x, h.y, left / 0.6, 13);
+      });
+      if (s.kind === 'm_airstrike') drawPlane(s.x, s.y + dir * (0.85 - s.t) * 600, up);
+      if (s.kind === 'm_smoke') {
+        const rise = Math.min(1, s.t / 0.7);
+        ctx.fillStyle = 'rgba(255,80,60,0.35)'; ctx.beginPath(); ctx.arc(s.x, s.y - rise * 70, 11 + Math.sin(s.t * 30) * 2, 0, 7); ctx.fill();
+        ctx.fillStyle = '#ffdf8a'; ctx.beginPath(); ctx.arc(s.x, s.y - rise * 70, 4, 0, 7); ctx.fill();
+        if (s.t > 1.2) drawPlane(s.x, s.y + dir * (2.1 - s.t) * 550, up);
+      }
+    });
   }
 
   function applyHeal(card, team, x, y) {
@@ -380,6 +437,7 @@ const Engine = (() => {
   function shoot(shooter, ...args) {
     const n = bullets.length;
     fireBullet(shooter, ...args);
+    bullets.slice(n).filter(b => b.isExplosive).forEach(b => fx.push({ x: b.x, y: b.y, r: 9, maxR: 13, life: 0.12, color: '#ffd66b', fill: true }));
     if (isGround(shooter)) bullets.slice(n).forEach(b => { b.from = { x: shooter.x, y: shooter.y }; });
   }
 
@@ -706,6 +764,7 @@ const Engine = (() => {
       return true;
     });
 
+    updateStrikes(dt);
     bombs = bombs.filter(bm => {
       bm.timer -= dt;
       if (bm.kind === 'fire') {
@@ -1193,6 +1252,7 @@ const Engine = (() => {
         return;
       }
       const pct = bm.timer / bm.maxTimer;
+      if (!bm.kind) { drawBomb(bm.x, bm.y, pct, 8); return; }
       ctx.strokeStyle = 'rgba(255,90,60,0.65)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(bm.x, bm.y, bm.splash * (1 - pct * 0.4), 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = '#222';
@@ -1201,12 +1261,15 @@ const Engine = (() => {
 
     [...entities].sort((a, b) => (b.cardId === 'b_trench') - (a.cardId === 'b_trench')).forEach(drawTopDownEntity);
 
+    drawStrikes();
     bullets.forEach(b => {
       ctx.save();
       if (b.isExplosive) {
-        ctx.fillStyle = 'rgba(255,170,68,0.5)'; ctx.beginPath(); ctx.arc(b.x - Math.cos(b.angle) * 9, b.y - Math.sin(b.angle) * 9, 4, 0, 7); ctx.fill();
-        ctx.translate(b.x, b.y); ctx.rotate(b.angle); ctx.fillStyle = '#ffd36b'; ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.ellipse(0, 0, 8, 4.5, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); return;
+        ctx.translate(b.x, b.y); ctx.rotate(b.angle);
+        [[-14, 3, 0.4], [-21, 4, 0.25], [-29, 5, 0.14]].forEach(([px, r, o]) => { ctx.fillStyle = `rgba(200,200,200,${o})`; ctx.beginPath(); ctx.arc(px, 0, r, 0, 7); ctx.fill(); });
+        ctx.fillStyle = '#c8a24a'; ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(-8, -3.5); ctx.lineTo(3, -3.5); ctx.quadraticCurveTo(10, -2, 11, 0); ctx.quadraticCurveTo(10, 2, 3, 3.5); ctx.lineTo(-8, 3.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#4a5054'; ctx.fillRect(3, -3, 4, 6); ctx.restore(); return;
       }
       ctx.strokeStyle = b.color;
       ctx.lineWidth = b.r;
