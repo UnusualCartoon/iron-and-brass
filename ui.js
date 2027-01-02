@@ -834,6 +834,8 @@ const UI = (() => {
     if (forging) setTimeout(() => m.querySelector('.anvil')?.remove(), 1500);
   }
 
+  const getGun = id => state.loadouts[id]?.weapon;
+
   function showArena() {
     const box = document.getElementById('battleOverlay');
     if (!box) return;
@@ -1313,7 +1315,7 @@ const UI = (() => {
 
   return {
     getThrowable, openCardModal, closeLoadout, toggleDeckCurrent, upgradeCurrentCard,
-    openPackModal, flipAllRevealed, closePackModal, craftWithScrap, toggleOddsBox, openPacks, openPackOdds, battleResult,
+    openPackModal, flipAllRevealed, closePackModal, craftWithScrap, getGun, toggleOddsBox, openPacks, openPackOdds, battleResult,
     switchTab, exportSave, importSave, resetSave, closeDebug, openChecklistModal, closeChecklistModal, claimChecklistItem, claimFullChecklistBonus, cycleArmorySort,
     computeUnitStats, getEquippedWeapon, getCardLevel,
     addCoins: (n) => { state.coins += n; save(); },

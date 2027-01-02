@@ -65,6 +65,13 @@ const Sprites = (() => {
   }
 
   function unitSVG(card) {
+    // Infantry show the soldier holding whatever is equipped
+    if (card.unitClass === 'infantry') {
+      const gun = UI.getGun(card.id) || card.defaultWeapon;
+      const art = GUNS[String(gun).slice(2)] || GUNS.ar15;
+      const body = 'g a M3 57Q4 36 22 36Q40 36 41 57Z|n c 22 24 10|g a M9 23Q9 7 23 7Q36 7 36 23Z|d r 8 21 30 4'.split('|').map(shape).join('');
+      return wrap(`${body}<g transform="translate(26 10) scale(.8)">${art.split('|').map(shape).join('')}</g>`, '0 0 122 58');
+    }
     if (ITEMS[card.id]) return wrap(ITEMS[card.id].split('|').map(shape).join(''), '0 0 122 58');
     const c = rColor[card.rarity] || '#ccc';
     if (card.moveType === 'water') {
@@ -140,6 +147,29 @@ const Sprites = (() => {
   }
 
   const ITEMS = {
+    a_h1:'g a M36 38Q36 14 62 14Q86 14 86 36Z|g a M80 32Q104 32 104 40L78 40Z|d r 36 35 46 5|b c 62 14 3',
+    a_h2:'s a M32 40Q32 8 61 8Q90 8 90 40Z|s a M24 39H98L94 46H28Z|d m M36 46q25 14 50 0|l m M44 20q8-7 18-7',
+    a_h3:'t a M32 38Q32 8 61 8Q90 8 90 34L84 34L82 48L70 48L68 38Z|d r 52 14 18 8|d r 74 26 12 12|d m M72 48q-14 8-30-8',
+    a_h4:'d a M32 40Q32 6 61 6Q90 6 90 40L82 50H40Z|b p 40,24 82,24 78,40 44,40|h m M48 28h12|d r 28 26 8 14|d r 86 26 8 14',
+    a_v1:'w p 36,6 48,6 74,46 62,46|w p 86,6 74,6 48,46 60,46|w r 38 40 46 9|b r 55 38 12 13|b c 61 22 5',
+    a_v2:'g a M36 6H50Q61 20 72 6H86L92 22L84 24V52H38V24L30 22Z|d r 42 34 11 13|d r 55 34 11 13|d r 68 34 11 13|d m M61 20v12',
+    a_v3:'s a M34 4H50Q61 16 72 4H88L96 22L84 26V53H38V26L26 22Z|l r 42 22 38 10|l r 42 35 38 10|d c 46 27 2|d c 76 27 2|d c 46 40 2|d c 76 40 2|d r 44 4 8 14|d r 70 4 8 14',
+    a_v4:'d a M34 8L48 4Q61 14 74 4L88 8V44L76 54H46L34 44Z|h p 44,18 78,18 78,40 70,48 52,48 44,40|s m M48 24h26M48 32h26|b p 61,34 67,40 61,46 55,40',
+    a_b1:'n a M42 6H66V32L88 38Q96 42 94 48H42Z|w r 41 47 55 7|d m M58 12l8 5M58 20l8 5M58 28l8 5|d r 42 6 24 6',
+    a_b2:'g a M40 4H68V30L90 36Q100 42 96 46H40Z|d r 36 44 64 11|l c 44 50 3|l c 58 50 3|l c 72 50 3|l c 86 50 3|b r 40 18 28 5|b r 40 28 28 5',
+    a_b3:'h a M46 4H70L68 34L90 40Q98 46 92 50H48L44 38Z|r p 52,10 64,10 58,38 50,36|r r 46 48 50 6|l m M8 20h28M14 32h24M6 44h32',
+    a_s1:'h a M38 4H84V38Q84 50 61 55Q38 50 38 38Z|d r 44 12 34 10|s m M46 13l10 8|r r 44 30 34 7|l c 44 8 2|l c 78 8 2',
+    a_s2:'d a M32 3H90V46L80 55H42L32 46Z|s a M38 8H84V43L77 49H45L38 43Z|b r 46 12 30 9|d m M50 16h22|b p 61,28 70,36 61,46 52,36',
+    vp_b1:'s r 14 22 22 16|g r 36 24 70 12|s r 104 21 12 18|d r 46 22 8 16|l m M58 27h40',
+    vp_b2:'s r 6 16 28 28|g r 34 20 40 20|s r 74 23 38 14|d r 110 18 8 24|b r 40 18 6 24|b r 52 18 6 24|d m M80 30h26',
+    vp_b3:'d r 14 14 40 30|s r 54 18 58 7|s r 54 34 58 7|d r 110 16 8 11|d r 110 32 8 11|g r 22 8 24 8|b m M22 44h24',
+    vp_sh1:'r p 22,16 70,16 92,29 70,42 22,42|b r 14 14 10 30|h r 40 16 7 26|d p 98,20 112,14 106,27|d p 98,38 114,42 104,32',
+    vp_sh2:'b r 10 18 42 22|d r 52 23 14 12|l r 66 25 34 8|l p 100,22 116,29 100,36|s p 66,25 72,14 80,25|s p 66,33 72,44 80,33',
+    vp_s1:'d r 30 12 60 36|g r 36 6 24 8|r c 74 30 13|b c 74 30 6|h c 71 27 2|s r 16 22 14 16|l m M40 22h16M40 30h16M40 38h10',
+    vp_s2:'s a M34 8Q78 10 78 40Q40 44 34 8Z|d m M52 30L84 8|r c 86 8 4|d r 54 38 8 12|g r 34 48 50 7|b m M92 14q8 6 8 14M100 8q14 10 12 26',
+    vp_m1:'d r 22 44 78 10|s p 36,44 46,18 76,18 86,44|l c 61 28 12|d c 61 28 5|g r 64 22 46 12|d c 44 49 3|d c 78 49 3',
+    vp_t1:'d a M26 14H96Q114 31 96 48H26Q8 31 26 14Z|s c 28 31 11|s c 50 31 9|s c 72 31 9|s c 94 31 11|b c 28 31 3|b c 94 31 3|l m M24 12v-4M40 12v-4M56 12v-4M72 12v-4M88 12v-4M24 50v4M40 50v4M56 50v4M72 50v4M88 50v4',
+    vp_p1:'s p 20,10 104,6 110,48 16,52|g r 28 16 22 13|g r 54 15 22 13|g r 80 14 20 13|g r 28 33 22 13|g r 54 32 22 13|g r 80 31 20 13',
     th_frag:'g c 60 34 18|d r 53 10 14 9|l m M66 12q16 2 12 24|b c 50 12 4|d m M44 34h32M60 18v32',
     th_molotov:'g p 48,26 55,20 55,12 67,12 67,20 74,26 74,52 48,52|n r 55 6 12 8|r p 61,8 52,2 58,3 60,0 66,4 72,1 68,10|h r 50 32 22 11',
     th_stick:'w r 18 26 60 9|d r 74 17 30 27|s r 79 20 5 21|s r 12 24 8 13',
@@ -246,6 +276,7 @@ const Sprites = (() => {
         const folder = card.type === 'Weapon' ? 'weapons' : card.type === 'Unit' ? 'units' : 'cards';
         return `<img src="assets/${folder}/${card.id}.png" alt="${card.name}" style="max-width:100%;max-height:100%;object-fit:contain;" />`;
       }
+      if (ITEMS[card.id]) return miscSVG(card);
       if (card.type === 'Weapon') return weaponSVG(card);
       if (card.type === 'Unit') return unitSVG(card);
       return miscSVG(card);
