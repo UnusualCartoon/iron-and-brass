@@ -334,3 +334,30 @@ GAME_DATA.throwables = [
 ];
 GAME_DATA.throwables.forEach(t => { t.type = 'Throwable'; GAME_DATA.allById[t.id] = t; });
 GAME_DATA.packPools.elite.push(...GAME_DATA.throwables.filter(t => t.rarity !== 'common'));
+
+// ---- v0.13 units and gear ----
+(() => {
+  const G = GAME_DATA, add = (list, type, items) => items.forEach(i => { const c = { type, ...i }; list.push(c); G.allById[c.id] = c; if (G.packPools.elite && c.rarity !== 'common') G.packPools.elite.push(c); });
+  const kit = ['helmet', 'vest', 'boots'], gun = { unitClass: 'infantry', moveType: 'ground', slots: kit };
+  add(G.units, 'Unit', [
+    { id: 'u_medic', name: 'Combat Medic', rarity: 'rare', cost: 3, baseHp: 420, baseSpeed: 46, baseDmg: 14, baseRof: 0.7, baseRange: 100, heals: 'infantry', ...gun },
+    { id: 'u_engineer', name: 'Engineer', rarity: 'rare', cost: 3, baseHp: 460, baseSpeed: 42, baseDmg: 14, baseRof: 0.7, baseRange: 100, heals: 'machines', ...gun },
+    { id: 'u_flamer', name: 'Flamethrower', rarity: 'epic', cost: 4, baseHp: 720, baseSpeed: 42, baseDmg: 30, baseRof: 0.18, baseRange: 72, weaponType: 'Flamethrower', ...gun },
+    { id: 'u_mortar', name: 'Mortar Team', rarity: 'epic', cost: 4, baseHp: 380, baseSpeed: 28, baseDmg: 110, baseRof: 2.8, baseRange: 230, splash: 45, weaponType: 'Mortar', ...gun },
+    { id: 'u_para', name: 'Paratroopers', rarity: 'epic', cost: 5, count: 3, baseHp: 330, baseSpeed: 46, baseDmg: 20, baseRof: 0.3, baseRange: 120, drop: true, ...gun, slots: ['weapon', ...kit], allowedWeaponTypes: ['SMG'], defaultWeapon: 'w_mp5' },
+    { id: 'u_aatruck', name: 'Anti-Air Truck', rarity: 'rare', cost: 4, unitClass: 'vehicle', moveType: 'ground', baseHp: 520, baseSpeed: 44, baseDmg: 18, baseRof: 0.16, baseRange: 190, weaponType: 'Machine Gun', slots: ['treads', 'plating'] }
+  ]);
+  G.units.forEach(u => { if (u.unitClass === 'vehicle') u.slots.push('utility'); else if (!u.slots.includes('attachment')) u.slots = [...u.slots, 'attachment']; });
+  add(G.armor, 'Armor', [
+    { id: 'a_at1', name: 'Suppressor', slot: 'attachment', rarity: 'rare', perk: 'quiet', desc: 'Enemies must get close before they can shoot this soldier.' },
+    { id: 'a_at2', name: 'Extended Magazine', slot: 'attachment', rarity: 'rare', rofMult: 0.8, desc: 'Fires 25% faster.' },
+    { id: 'a_h5', name: 'Gas Mask', slot: 'helmet', rarity: 'epic', hp: 30, def: 3, perk: 'mask', desc: 'Sees through smoke, ignores stuns and resists fire.' }
+  ]);
+  add(G.vehicleParts, 'Vehicle Part', [
+    { id: 'vp_u1', name: 'Flare Dispenser', slot: 'utility', rarity: 'epic', perk: 'flare', desc: 'Dodges one explosive or anti-air hit every 6 seconds.' },
+    { id: 'vp_u2', name: 'Auto-Repair Kit', slot: 'utility', rarity: 'rare', perk: 'repair', desc: 'Repairs itself after 3 seconds without being hit.' },
+    { id: 'vp_u3', name: 'Dozer Blade', slot: 'utility', rarity: 'rare', def: 12, perk: 'dozer', desc: 'Crushes mines and hedgehogs, with extra armor.' },
+    { id: 'vp_u4', name: 'Smoke Launcher', slot: 'utility', rarity: 'rare', perk: 'smoker', desc: 'Drops one smoke screen at half health.' }
+  ]);
+  add(G.throwables, 'Throwable', [{ id: 'th_smoke', name: 'Smoke Grenade', rarity: 'rare', kind: 'smoke', dmg: 0, radius: 60, range: 150, desc: 'Smoke stops troops aiming into it.' }]);
+})();

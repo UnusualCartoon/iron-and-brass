@@ -11,7 +11,13 @@ const Engine = (() => {
   let hand = [], queue = [];
   let entities = [], bullets = [], bombs = [], fx = [];
   let towers = [];
-  let strikes = [];
+  let strikes = [], smokes = [];
+  const has = (u, perk) => !!u.perks && u.perks.includes(perk);
+  // Suppressed soldiers and targets inside smoke can't be aimed at from a distance
+  const unseen = (s, t) => {
+    const d = Math.hypot(t.x - s.x, t.y - s.y);
+    return (has(t, 'quiet') && d > 110) || (d > 50 && !has(s, 'mask') && smokes.some(c => Math.hypot(t.x - c.x, t.y - c.y) < 60));
+  };
   let mapId = 'grass', mapTrenches = [], crossings = null;
   const THEMES = {
     grass: null,
@@ -100,6 +106,7 @@ const Engine = (() => {
     arena = GAME_DATA.arenas[arenaIdx];
     setMap(arenaIdx);
     strikes = [];
+    smokes = [];
     aiEnergy = 5;
     deckIds = [...playerDeckIds];
     aiLevel = Math.max(arena.level, Math.round(avgPlayerLevel));
@@ -191,7 +198,7 @@ const Engine = (() => {
           return;
         }
         const minY = (x < W / 2 && getForwardZone('left')) || (x >= W / 2 && getForwardZone('right')) ? 240 : 410;
-        if (y < minY) {
+        if (y < minY && !card.drop) {
           flashHint('Deploy behind the river (or capture that side tower first)!');
           return;
         }
@@ -254,7 +261,9 @@ const Engine = (() => {
       armor = armor * (1 - ap);
     }
     if (opts.share) armor *= opts.share;
-    if (trenchAt(target)) rawDmg *= isExplosive ? 0.75 : 0.5;
+    if (has(target, 'flare') && !(target.flareCd > 0) && (opts.isExplosive || target.moveType === 'air')) { target.flareCd = 6; return; }
+    target.calm = 0;
+    if (trenchAt(target) && !opts.fire) rawDmg *= isExplosive ? 0.75 : 0.5;
     const reduced = Math.max(opts.share ? 1 : 2, rawDmg - armor);
     target.hp -= reduced;
   }
@@ -295,6 +304,7 @@ const Engine = (() => {
         weaponType: gun.weaponType, weaponId: gun.id, isExplosive: !!gun.isExplosive || !!card.isExplosive
       });
     }
+    if (card.weaponType) Object.assign(stats, { weaponType: card.weaponType, weaponId: null });
     const n = card.count || 1;
     for (let i = 0; i < n; i++) {
       entities.push({
@@ -308,6 +318,7 @@ const Engine = (() => {
         isJet: card.id === 'u_jet',
         isWarship: card.id === 'u_warship',
         kamikaze: !!card.kamikaze,
+        perks: stats.perks || [], heals: card.heals,
         throwType: card.id === 'u_grenadier' ? (team === 'player' ? UI.getThrowable() : arena.level >= 3 ? GAME_DATA.allById.th_frag : null) : null,
         throwCd: 2, throwMult: team === 'player' ? 1 + (UI.getCardLevel(card.id) - 1) * 0.12 : scale,
         x: x + (i - (n - 1) / 2) * 18, y,
@@ -438,9 +449,12 @@ const Engine = (() => {
     const n = bullets.length;
     fireBullet(shooter, ...args);
     const aa = airFactor(shooter);
-    bullets.slice(n).forEach(b => { b.aa = aa; });
+    bullets.slice(n).forEach(b => {
+      b.aa = aa;
+      if (shooter.cardId === 'u_aatruck') { b.aa = 2.5; b.dmg *= 0.5; }
+    });
     bullets.slice(n).filter(b => b.isExplosive).forEach(b => fx.push({ x: b.x, y: b.y, r: 9, maxR: 13, life: 0.12, color: '#ffd66b', fill: true }));
-    if (isGround(shooter)) bullets.slice(n).forEach(b => { b.from = { x: shooter.x, y: shooter.y }; });
+    if (isGround(shooter) && shooter.weaponType !== 'Flamethrower') bullets.slice(n).forEach(b => { b.from = { x: shooter.x, y: shooter.y }; });
   }
 
   function fireBullet(shooter, target, dmg, splash, weaponType, isExplosive = false) {
@@ -448,6 +462,19 @@ const Engine = (() => {
     shooter.angle = ang;
     shooter.recoil = 4;
     const muzzleDist = shooter.r + 8;
+    if (weaponType === 'Mortar') {
+      bombs.push({ x: target.x, y: target.y, timer: 0.9, maxTimer: 0.9, team: shooter.team, dmg, splash: 45 });
+      Sound.shot('Bomb');
+      return;
+    }
+    if (weaponType === 'Flamethrower') {
+      for (let i = -1; i <= 1; i++) {
+        const a = ang + i * 0.2 + (Math.random() - 0.5) * 0.15;
+        bullets.push({ x: shooter.x + Math.cos(a) * muzzleDist, y: shooter.y + Math.sin(a) * muzzleDist, vx: Math.cos(a) * 230, vy: Math.sin(a) * 230,
+          angle: a, team: shooter.team, dmg: dmg / 3, share: 0.4, fire: true, splash: 0, isExplosive: false, ap: 0, life: 0.3, r: 5, color: i ? '#ff6a28' : '#ffc23a' });
+      }
+      return;
+    }
     if (weaponType === 'Shotgun') {
       for (let i = -2; i <= 2; i++) {
         const a = ang + i * 0.11;
@@ -493,7 +520,7 @@ const Engine = (() => {
     if (isMarksman(u)) return t => threat(t) + (u.cardId === 'u_sniper' && t.moveType === 'air' ? 10000 : 0);
     if (u.cardId === 'u_grenadier') return (t, list) => crowd(t, list);
     if (u.cardId === 'u_scout') return t => 1 - t.hp / (t.maxHp || t.hp);
-    if (u.cardId === 'u_jet') return t => (t.moveType === 'air' ? 1 : 0);
+    if (u.cardId === 'u_jet' || u.cardId === 'u_aatruck') return t => (t.moveType === 'air' ? 1 : 0);
     if (u.unitClass === 'vehicle' && u.moveType === 'ground') return t => (t.unitClass === 'vehicle' || t.isBuilding || !t.cardId ? 1 : 0);
     return null;
   }
@@ -698,7 +725,25 @@ const Engine = (() => {
     entities.forEach(u => {
       u.cd = Math.max(0, u.cd - dt);
       u.recoil = Math.max(0, (u.recoil || 0) - dt * 18);
-      if (u.stun > 0) { u.stun -= dt; return; }
+      if (u.stun > 0 && !has(u, 'mask')) { u.stun -= dt; return; }
+      u.flareCd -= dt;
+      u.calm = (u.calm || 0) + dt;
+      if (has(u, 'repair') && u.calm > 3) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.03 * dt);
+      if (has(u, 'smoker') && !u.smoked && u.hp < u.maxHp * 0.5) { u.smoked = true; smokes.push({ x: u.x, y: u.y, t: 5 }); }
+      if (has(u, 'dozer')) entities.forEach(o => { if (o.isTrap && o.team !== u.team && Math.hypot(o.x - u.x, o.y - u.y) < u.r + o.r + 8) o.hp = 0; });
+      if (u.heals) {
+        const friends = entities.filter(o => o !== u && o.team === u.team && o.hp > 0 && !o.isTrap &&
+          (u.heals === 'infantry' ? o.unitClass === 'infantry' : o.unitClass === 'vehicle' || o.isBuilding));
+        const hurt = friends.filter(o => o.hp < o.maxHp);
+        hurt.forEach(o => { if (Math.hypot(o.x - u.x, o.y - u.y) < 75) o.hp = Math.min(o.maxHp, o.hp + (u.heals === 'infantry' ? 40 : 55) * dt); });
+        const buddy = (hurt.length ? hurt : friends).find(o => Math.hypot(o.x - u.x, o.y - u.y) < 220);
+        const foe = findTarget(u);
+        if (buddy && !(foe.target && foe.dist <= u.range)) {
+          const d = Math.hypot(buddy.x - u.x, buddy.y - u.y);
+          if (d > 35) moveUnit(u, buddy, d, dt);
+          return;
+        }
+      }
       if (u.isBomber) { flyBomber(u, dt); return; }
 
       // Land Mine proximity detonation
@@ -762,7 +807,7 @@ const Engine = (() => {
         u.y += (u.y - target.y) / dist * u.speed * 0.45 * dt;
         clampToLand(u);
       }
-      if (target && dist <= u.range * (onHill(u) ? 1.3 : 1) && u.dmg > 0 && !(isGround(u) && hidden(u, target))) {
+      if (target && dist <= u.range * (onHill(u) ? 1.3 : 1) && u.dmg > 0 && !(isGround(u) && u.weaponType !== 'Flamethrower' && hidden(u, target)) && !unseen(u, target)) {
         if (u.cd <= 0) {
           u.cd = u.rof;
           shoot(u, target, u.dmg, u.splash, u.weaponType, u.isExplosive);
@@ -795,12 +840,13 @@ const Engine = (() => {
       }
       if (hit) {
         if (b.from && hidden(b.from, hit)) return true;
-        if (hit.moveType === 'air' && b.aa < 1) {
-          if (hit.isBomber) return true; // flies too high for small arms
+        if (hit.moveType === 'air' && b.aa && b.aa !== 1) {
+          if (hit.isBomber && b.aa < 1) return true; // flies too high for small arms
+          if (b.aa > 1) { applyDamage(hit, b.dmg * b.aa * 2); return false; }
           applyDamage(hit, b.dmg * b.aa, { share: b.share });
           return false;
         }
-        if (b.share) { applyDamage(hit, b.dmg, { share: b.share }); return false; }
+        if (b.share) { applyDamage(hit, b.dmg, { share: b.share, fire: b.fire }); return false; }
         if (b.splash > 0) {
           fx.push({ x: b.x, y: b.y, r: b.splash, maxR: b.splash, life: 0.25, color: '#ffaa44', fill: true });
           applySplash(b.x, b.y, b.splash, b.dmg, b.team, { isExplosive: true });
@@ -814,16 +860,18 @@ const Engine = (() => {
     });
 
     updateStrikes(dt);
+    smokes = smokes.filter(c => (c.t -= dt) > 0);
     bombs = bombs.filter(bm => {
       bm.timer -= dt;
       if (bm.kind === 'fire') {
-        entities.forEach(o => { if (o.team !== bm.team && o.hp > 0 && o.moveType !== 'air' && !o.isTrap && Math.hypot(o.x - bm.x, o.y - bm.y) <= bm.splash) o.hp -= bm.dmg * dt * (o.unitClass === 'infantry' ? (trenchAt(o) ? 0.75 : 1) : 0.4); });
+        entities.forEach(o => { if (o.team !== bm.team && o.hp > 0 && o.moveType !== 'air' && !o.isTrap && Math.hypot(o.x - bm.x, o.y - bm.y) <= bm.splash) o.hp -= bm.dmg * dt * (has(o, 'mask') ? 0.3 : 1) * (o.unitClass === 'infantry' ? (trenchAt(o) ? 0.75 : 1) : 0.4); });
         return bm.timer > 0;
       }
       if (bm.kind === 'molotov' && bm.timer <= 0) { Sound.shot('Explosive'); bm.kind = 'fire'; bm.timer = 4; return true; }
       if (bm.timer <= 0) {
         Sound.shot('Explosive');
         fx.push({ x: bm.x, y: bm.y, r: bm.splash, maxR: bm.splash, life: 0.42, color: bm.kind === 'flash' ? '#ffffff' : '#ff7043', fill: true });
+        if (bm.kind === 'smoke') { smokes.push({ x: bm.x, y: bm.y, t: 5 }); return false; }
         if (bm.kind === 'flash') {
           entities.forEach(o => { if (o.team !== bm.team && !o.isBuilding && !o.isTrap && Math.hypot(o.x - bm.x, o.y - bm.y) <= bm.splash) o.stun = bm.stun; });
           return false;
@@ -849,7 +897,7 @@ const Engine = (() => {
       t.cd = Math.max(0, t.cd - dt);
       let best = null, bestD = t.range;
       entities.forEach(e => {
-        if (e.team !== t.team && e.hp > 0 && !e.isTrap) {
+        if (e.team !== t.team && e.hp > 0 && !e.isTrap && !unseen(t, e)) {
           const d = Math.hypot(e.x - t.x, e.y - t.y);
           if (d < bestD) { bestD = d; best = e; }
         }
@@ -1310,6 +1358,12 @@ const Engine = (() => {
 
     [...entities].sort((a, b) => (b.cardId === 'b_trench') - (a.cardId === 'b_trench')).forEach(drawTopDownEntity);
 
+    smokes.forEach(c => {
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4, r = 44 * Math.sqrt(i / 9);
+        ctx.fillStyle = `rgba(190,196,200,${0.34 * Math.min(1, c.t)})`; ctx.beginPath(); ctx.arc(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, 22, 0, 7); ctx.fill();
+      }
+    });
     drawStrikes();
     bullets.forEach(b => {
       ctx.save();

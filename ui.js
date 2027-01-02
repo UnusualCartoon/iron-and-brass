@@ -198,7 +198,7 @@ const UI = (() => {
     if (!u || u.unitClass !== 'infantry') return;
     const lo = state.loadouts[unitId] || (state.loadouts[unitId] = {});
     state.owned.th_frag = state.owned.th_frag || 1;
-    if (!lo.weapon && state.owned[unitId]) { lo.weapon = u.defaultWeapon; state.owned[u.defaultWeapon] = state.owned[u.defaultWeapon] || 1; }
+    if (!lo.weapon && u.defaultWeapon && state.owned[unitId]) { lo.weapon = u.defaultWeapon; state.owned[u.defaultWeapon] = state.owned[u.defaultWeapon] || 1; }
     Object.entries({ helmet: 'a_h1', vest: 'a_v1', boots: 'a_b1' }).forEach(([slot, id]) => {
       state.owned[id] = state.owned[id] || 1;
       if (lo[slot] === undefined) lo[slot] = id;
@@ -220,6 +220,8 @@ const UI = (() => {
     let splash = u.splash || 0;
     let isExplosive = !!u.isExplosive;
     let weaponId = null;
+    const perks = [];
+    let rofMult = 1;
     let weaponType = u.unitClass === 'vehicle' ? 'Cannon' : 'Rifle';
 
     Object.values(lo).forEach(partId => {
@@ -234,6 +236,8 @@ const UI = (() => {
         weaponType = p.weaponType;
         weaponId = p.id;
       } else {
+        if (p.perk) perks.push(p.perk);
+        rofMult *= p.rofMult || 1;
         hp += p.hp || 0;
         def += p.def || 0;
         dmg += p.dmg || 0;
@@ -247,7 +251,8 @@ const UI = (() => {
       }
     });
 
-    return { weaponId,
+    rof *= rofMult;
+    return { perks, weaponId,
       hp: Math.round(hp * mult),
       def: Math.round(def * mult),
       dmg: Math.round(dmg * mult),
@@ -579,7 +584,7 @@ const UI = (() => {
             if (card.bannedWeapons && card.bannedWeapons.includes(w.id)) return false;
             return true;
           });
-        } else if (['helmet', 'vest', 'boots', 'shield'].includes(slot)) {
+        } else if (['helmet', 'vest', 'boots', 'shield', 'attachment'].includes(slot)) {
           options = GAME_DATA.armor.filter(a => state.owned[a.id] && a.slot === slot);
         } else {
           options = GAME_DATA.vehicleParts.filter(v => state.owned[v.id] && v.slot === slot);
